@@ -4,7 +4,7 @@ import { sb } from './supabase';
 import { nomeCanal } from './acessos';
 import { diasEntre, fdc, hojeSP, somaDias } from './format';
 import { agrupar, calcularMeta, equilibrio, indicadores, somar, somaVazia, type Equilibrio, type Indicadores, type Meta, type Soma } from './metricas';
-import type { Config, Etiqueta, Linha, Marco, Objeto, Resumo, SyncLog } from './types';
+import type { Config, Etiqueta, EventoEsteira, ItemEsteira, Linha, Marco, Objeto, Resumo, SyncLog } from './types';
 
 const CAMPOS =
   'objeto_id,conta_id,campanha_id,conjunto_id,invest,impressoes,cliques,lpv,ic,vendas,pendentes,recusadas,reembolsos,receita_liq,receita_bruta,receita_pend,lucro,imposto_ads,v3s,v75,vplays,freq,produtos';
@@ -57,6 +57,9 @@ type Base = {
   resumos: Map<string, Resumo>;
   sync: SyncLog[];
   diasComDado: Set<string>;
+  esteira: ItemEsteira[];
+  eventosEsteira: EventoEsteira[];
+  esteiraVistoEm: string | null;
   /**
    * ref.soma/ind = "métricas boas" de comparação (período bom escolhido ou dias que bateram a meta de ROI);
    * ref.eq = ponto de empate calculado com as taxas reais dos últimos 30 dias; ref.meta = ROI meta e CPA que o entrega.
@@ -71,13 +74,15 @@ export function BaseProvider({ children }: { children: React.ReactNode }) {
   const [st, setSt] = useState<Omit<Base, 'recarregar' | 'ref'> & { ref?: Base['ref'] }>({
     carregando: true, erro: null, config: CONFIG_PADRAO, objetos: new Map(), diario: [], janela30: null,
     marcos: [], etiquetas: new Map(), resumos: new Map(), sync: [], diasComDado: new Set(),
+    esteira: [], eventosEsteira: [], esteiraVistoEm: null,
   });
 
   const carregar = useCallback(async () => {
     const c = sb();
     try {
       const desde = somaDias(hojeSP(), -60);
-      const [cfg, objs, diario, jan, marcos, etq, res, sync] = await Promise.all([
+      const uid = (await c.auth.getSession()).data.session?.user.id ?? '';
+      const [cfg, objs, diario, jan, marcos, etq, res, sync, est, evs, eu] = await Promise.all([
         c.from('config').select('*').eq('id', 1).maybeSingle(),
         todas<Objeto>((a, b) => c.from('objetos').select('*').range(a, b)),
         todas<any>((a, b) => c.from('metricas_dia').select('data,' + CAMPOS).gte('data', desde).order('data').range(a, b)),
@@ -86,6 +91,9 @@ export function BaseProvider({ children }: { children: React.ReactNode }) {
         c.from('criativos').select('*'),
         c.from('resumo').select('*'),
         c.from('sync_log').select('*').order('quando', { ascending: false }).limit(20),
+        c.from('esteira').select('*').order('criado_em', { ascending: false }),
+        c.from('esteira_eventos').select('*').gte('criado_em', somaDias(hojeSP(), -60)).order('criado_em'),
+        c.from('perfis').select('esteira_visto_em').eq('id', uid).maybeSingle(),
       ]);
       const config: Config = { ...CONFIG_PADRAO, ...(cfg.data ?? {}) };
       config.cpa_front_alvo = config.cpa_front_alvo == null ? null : +config.cpa_front_alvo;
@@ -102,6 +110,9 @@ export function BaseProvider({ children }: { children: React.ReactNode }) {
         resumos: new Map(((res.data ?? []) as Resumo[]).map((r) => [r.chave, r])),
         sync: (sync.data ?? []) as SyncLog[],
         diasComDado: new Set(linhasDia.map((l) => l.data!)),
+        esteira: (est.data ?? []) as ItemEsteira[],
+        eventosEsteira: (evs.data ?? []) as EventoEsteira[],
+        esteiraVistoEm: (eu.data as any)?.esteira_visto_em ?? null,
       });
     } catch (e: any) {
       setSt((s) => ({ ...s, carregando: false, erro: e.message || String(e) }));
@@ -124,6 +135,8 @@ export function BaseProvider({ children }: { children: React.ReactNode }) {
       .channel(nomeCanal('base'))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'marcos' }, agenda)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'criativos' }, agenda)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'esteira' }, agenda)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'esteira_eventos' }, agenda)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'sync_log' }, agenda)
       .subscribe();
     const vis = () => document.visibilityState === 'visible' && agenda();
@@ -217,4 +230,16 @@ export function usePeriodo(p: Periodo) {
 export function useUltimaAtualizacao() {
   const { sync } = useBase();
   return sync.find((s) => s.ok)?.quando ?? null;
+}
+
+/** Novidades da esteira para quem está logado (badge do menu). */
+export function useNovidadesEsteira(uid: string | undefined, admin: boolean) {
+  const { esteira, eventosEsteira, esteiraVistoEm } = useBase();
+  return useMemo(() => {
+    const desde = esteiraVistoEm ?? '1970-01-01';
+    const meus = new Set(esteira.filter((e) => e.criado_por === uid).map((e) => e.id));
+    return eventosEsteira.filter(
+      (v) => v.criado_em > desde && v.autor_id !== uid && (admin || meus.has(v.esteira_id)),
+    ).length;
+  }, [esteira, eventosEsteira, esteiraVistoEm, uid, admin]);
 }

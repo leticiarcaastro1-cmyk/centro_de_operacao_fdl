@@ -3,7 +3,7 @@ import {
   agrupar, ativo, codigoCriativo, equilibrio, fadiga, indicadores, selo, somar, somaVazia,
   type Equilibrio, type PontoDia,
 } from './metricas';
-import type { Config, Linha, Marco, Objeto, Resumo } from './types';
+import type { Config, ItemEsteira, Linha, Marco, Objeto, Resumo } from './types';
 
 export type Gravidade = 'critico' | 'atencao' | 'oportunidade' | 'info';
 export const GRAVIDADES: Record<Gravidade, { rotulo: string; ico: string; classe: string }> = {
@@ -30,6 +30,7 @@ type Entrada = {
   resumos: Map<string, Resumo>;
   config: Config;
   eq: Equilibrio;
+  esteira?: ItemEsteira[];
 };
 
 const ultimosDias = (diario: Linha[], n: number, ate = hojeSP()) => {
@@ -37,7 +38,7 @@ const ultimosDias = (diario: Linha[], n: number, ate = hojeSP()) => {
   return diario.filter((l) => l.data! >= de && l.data! <= ate);
 };
 
-export function calcularSinais({ objetos, diario, marcos, resumos, config, eq }: Entrada): Sinal[] {
+export function calcularSinais({ objetos, diario, marcos, resumos, config, eq, esteira = [] }: Entrada): Sinal[] {
   const out: Sinal[] = [];
   const fronts = config.produtos_front;
   const cpaEq = eq.cpaEq ?? 25;
@@ -212,6 +213,16 @@ export function calcularSinais({ objetos, diario, marcos, resumos, config, eq }:
     out.push({ id: 'renovar', gravidade: 'atencao', area: 'Criativo', titulo: `Nenhum criativo novo desde ${fdc(ultLanc)}`,
       porque: 'Referência de mercado: renovar criativos a cada 7 a 14 dias para não depender de anúncios em fadiga.',
       acao: 'Planejar o próximo lote de testes.' });
+
+  // 7) Esteira: criativo criado e parado aguardando teste
+  for (const e of esteira) {
+    if (e.etapa !== 'novo') continue;
+    const d = Math.floor((Date.now() - new Date(e.criado_em).getTime()) / 86400000);
+    if (d >= 2)
+      out.push({ id: 'esteira-' + e.id, gravidade: 'atencao', area: 'Criativo', titulo: `Criativo ${e.codigo} parado há ${d} dias aguardando teste`,
+        porque: `Criado por ${e.criado_por_nome ?? '—'}${e.titulo ? ` (${e.titulo})` : ''}. Criativo novo parado é a principal causa de depender de anúncios cansados.`,
+        acao: 'Subir no próximo lote de teste ou dar retorno na esteira.', link: '/esteira' });
+  }
 
   const ordem: Record<Gravidade, number> = { critico: 0, atencao: 1, oportunidade: 2, info: 3 };
   return out.sort((a, b) => ordem[a.gravidade] - ordem[b.gravidade]);

@@ -122,3 +122,46 @@ export type Config = {
 
 export type Resumo = { chave: string; de: string; ate: string; dados: any; atualizado_em: string };
 export type SyncLog = { id: number; quando: string; etapa: string | null; detalhe: string | null; ok: boolean };
+
+export type EtapaEsteira = 'novo' | 'em_teste' | 'concluido';
+export type Veredito = 'vencedor' | 'na_meta' | 'reprovado' | 'pausado';
+export const VEREDITOS: Record<Veredito, { rotulo: string; classe: string }> = {
+  vencedor: { rotulo: 'Vencedor', classe: 'ok' },
+  na_meta: { rotulo: 'Na meta', classe: 'ok' },
+  reprovado: { rotulo: 'Reprovado', classe: 'ruim' },
+  pausado: { rotulo: 'Pausado', classe: '' },
+};
+export type ItemEsteira = {
+  id: string;
+  codigo: string;
+  titulo: string | null;
+  angulo: string | null;
+  formato: string | null;
+  gancho: string | null;
+  link: string | null;
+  produto: string | null;
+  observacao: string | null;
+  etapa: EtapaEsteira;
+  veredito: Veredito | null;
+  feedback: string | null;
+  teste_onde: string | null;
+  anuncio_id: string | null;
+  criado_por: string | null;
+  criado_por_nome: string | null;
+  criado_em: string;
+  em_teste_em: string | null;
+  em_teste_por_nome: string | null;
+  em_teste_origem: 'manual' | 'auto' | null;
+  concluido_em: string | null;
+  concluido_por_nome: string | null;
+  atualizado_em: string;
+};
+export type EventoEsteira = {
+  id: string;
+  esteira_id: string;
+  tipo: 'criacao' | 'etapa' | 'veredito' | 'comentario' | 'edicao';
+  texto: string | null;
+  autor_id: string | null;
+  autor_nome: string | null;
+  criado_em: string;
+};

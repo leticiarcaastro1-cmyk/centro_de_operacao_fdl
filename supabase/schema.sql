@@ -536,3 +536,11 @@ alter table public.config
   add column if not exists ref_snapshot jsonb;
 alter table public.config drop constraint if exists config_ref_modo_check;
 alter table public.config add constraint config_ref_modo_check check (ref_modo in ('periodo','dias_bons'));
+
+-- =====================================================================
+-- Esteira de criativos (ver migração esteira_criativos aplicada no projeto):
+-- tabelas esteira e esteira_eventos, função codigo_criativo(nome), triggers
+-- esteira_antes (permissões: só administradora muda etapa/veredito), esteira_depois
+-- (histórico, etiquetas e marco "entrou em teste"), esteira_detectar (anúncio novo
+-- com o código do criativo → "em teste") e coluna perfis.esteira_visto_em.
+-- =====================================================================

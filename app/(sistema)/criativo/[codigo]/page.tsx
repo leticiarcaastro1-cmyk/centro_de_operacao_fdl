@@ -44,7 +44,8 @@ export default function Criativo({ params }: { params: Promise<{ codigo: string 
   const porAd = agrupar(linhas, (l) => l.objeto_id);
   const criado = ads.map((a) => a.criado_meta).filter(Boolean).sort()[0];
 
-  if (!ads.length && !linhas.length)
+  const naEsteira = base.esteira.find((x) => x.codigo === codigo);
+  if (!ads.length && !linhas.length && !naEsteira)
     return <div className="caixa">Criativo “{codigo}” não encontrado. <Link href="/criativos">Voltar</Link></div>;
 
   return (
@@ -55,6 +56,7 @@ export default function Criativo({ params }: { params: Promise<{ codigo: string 
           <h1>Criativo {codigo} {base.etiquetas.get(codigo)?.titulo && <span className="mut" style={{ fontWeight: 400 }}>· {base.etiquetas.get(codigo)!.titulo}</span>}</h1>
           <p className="mut" style={{ margin: '4px 0 0' }}>
             <SeloChip selo={sl.selo} /> {sl.motivo}. {criado && <>No ar desde {fd(criado)}.</>} {ads.length} anúncio(s).
+            {naEsteira && <> · <Link href="/esteira">na esteira: {naEsteira.etapa === 'novo' ? 'aguardando teste' : naEsteira.etapa === 'em_teste' ? 'em teste' : 'teste concluído'}{naEsteira.criado_por_nome ? `, criado por ${naEsteira.criado_por_nome}` : ''}</Link></>}
           </p>
         </div>
         <SeletorPeriodo valor={p} onChange={setP} />

@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { useAuth } from './Auth';
 import { Modal, useToast } from './ui';
 import { useSolicitacoes } from '@/lib/acessos';
-import { useBase, useUltimaAtualizacao } from '@/lib/dados';
+import { useBase, useNovidadesEsteira, useUltimaAtualizacao } from '@/lib/dados';
 import { calcularSinais } from '@/lib/sinais';
 import { relativo } from '@/lib/format';
 
@@ -15,6 +15,8 @@ export function Topo() {
   const { pendentes } = useSolicitacoes(admin);
   const base = useBase();
   const ultima = useUltimaAtualizacao();
+  const novidades = useNovidadesEsteira(session?.user?.id, admin);
+  const aguardando = base.esteira.filter((e) => e.etapa === 'novo').length;
   const toast = useToast();
   const [editNome, setEditNome] = useState(false);
   const [novoNome, setNovoNome] = useState('');
@@ -40,6 +42,9 @@ export function Topo() {
         </Link>
         <Link href="/campanhas" className={ativo('/campanhas')}>Campanhas</Link>
         <Link href="/criativos" className={ativo('/criativo')}>Criativos</Link>
+        <Link href="/esteira" className={ativo('/esteira')} title={admin && aguardando ? `${aguardando} criativo(s) aguardando teste` : undefined}>
+          Esteira{novidades > 0 ? <span className="badge" title="Novidades desde sua última visita">{novidades}</span> : admin && aguardando > 0 ? <span className="badge cinza">{aguardando}</span> : null}
+        </Link>
         <Link href="/marcos" className={ativo('/marcos')}>Marcos</Link>
         <Link href="/metodo" className={ativo('/metodo')}>Método</Link>
         {admin && <Link href="/config" className={ativo('/config')}>Metas</Link>}

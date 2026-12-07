@@ -8,9 +8,10 @@ Sistema da equipe para acompanhar o tráfego pago (Meta Ads) com os dados da **U
 - **Sinais do dia** — o que pede ação: stop-loss, criativos sangrando, oportunidades de escala (respeitando a fase de aprendizado), fadiga, frequência, quedas no funil, pagamento e rastreio. Com rotina sugerida.
 - **Campanhas** — árvore campanha → conjunto → anúncio com status, orçamento, lance, selo de decisão e métricas; gráfico dia a dia com os marcos.
 - **Criativos** — ranking por criativo (o código no nome do anúncio junta o mesmo criativo em campanhas diferentes), selo (Escalar, Lucrativo, No limite, Em teste, Abaixo do equilíbrio, Cortar), onde o funil quebra e fadiga. Ficha de cada criativo com gráficos, anúncios e etiquetas (ângulo, formato, gancho, link do Drive).
+- **Esteira de criativos** — quem cria registra o criativo novo (código, ângulo, formato, gancho, link do Drive); a administradora marca “entrou em teste” e dá o veredito com feedback. Quando a Utmify encontra um anúncio com o código no nome, o card vai para “Em teste” sozinho. Mostra desempenho no teste, tempo da criação ao teste, taxa de acerto por ângulo/formato/criador e avisos no menu.
 - **Marcos** — linha do tempo de alterações. Status, orçamento, lance e lançamentos entram sozinhos; a equipe registra página, oferta, checkout, público etc. Cada marco mostra o **antes × depois** (3 dias antes × 3 dias depois).
 - **Método** — o benchmark de mercado (direct response, 2026) que embasa as regras, com as referências da própria conta.
-- **Metas** (administradoras) — ROAS/CPA alvo, stop-loss, limites de fadiga, produtos principais.
+- **Metas** (administradoras) — ROI meta, referência de métricas boas (período bom ou dias que bateram a meta), stop-loss, limites de fadiga, produtos principais.
 - **Acessos** (administradoras) — liberar/remover pessoas, criar senhas, aprovar pedidos de acesso.
 
 ## Como os dados chegam
