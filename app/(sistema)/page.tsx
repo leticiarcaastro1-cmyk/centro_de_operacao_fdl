@@ -15,9 +15,8 @@ export default function VisaoGeral() {
   const fronts = base.config.produtos_front;
   const s = useMemo(() => somar(per.linhas, fronts), [per.linhas, fronts]);
   const ind = indicadores(s);
-  const { eq, ind: ref } = base.ref;
-  const roasAlvo = base.config.roas_alvo ?? eq.roasEq;
-  const cpaAlvo = base.config.cpa_front_alvo ?? eq.cpaEq;
+  const { eq, ind: ref, meta } = base.ref;
+  const r2 = (v: number) => x2(v);
 
   // Série diária (mínimo 14 dias para ver tendência)
   const deSerie = p === 'hoje' || p === 'ontem' || p === '7d' ? somaDias(hojeSP(), -13) : per.de;
@@ -51,7 +50,7 @@ export default function VisaoGeral() {
     .sort((a, b) => b.i.lucro - a.i.lucro);
 
   const etapas = [
-    { t: 'Impressões', n: ind.impressoes, taxa: null, rt: `CPM ${brl(ind.cpm)}`, ref: `conta: ${brl(ref.cpm)}` },
+    { t: 'Impressões', n: ind.impressoes, taxa: null, rt: `CPM ${brl(ind.cpm)}`, ref: `ref.: ${brl(ref.cpm)}` },
     { t: 'Cliques no link', n: ind.cliques, taxa: ind.ctr, rt: 'CTR', ref: ref.ctr, inv: false },
     { t: 'Chegaram na página', n: ind.lpv, taxa: ind.connect, rt: 'Connect rate', ref: ref.connect },
     { t: 'Iniciaram checkout', n: ind.ic, taxa: ind.taxaIc, rt: 'Página → checkout', ref: ref.taxaIc },
@@ -76,16 +75,16 @@ export default function VisaoGeral() {
 
       <div className="kpis">
         <Kpi rotulo="Investimento" valor={brl0(ind.invest)} detalhe={per.diasTotal > 1 ? `${brl0(ind.invest / Math.max(1, per.diasCom))} por dia` : undefined} />
-        <Kpi rotulo="Faturamento bruto" valor={brl0(ind.receitaBruta)} detalhe={`líquido ${brl0(ind.receitaLiq)}`} />
+        <Kpi rotulo="Faturamento bruto" valor={brl0(ind.receitaBruta)} detalhe={`líquido ${brl0(ind.receitaLiq)} · ROAS ${x2(ind.roas)}`} />
         <Kpi rotulo="Lucro dos anúncios" valor={<span className={ind.lucro >= 0 ? 'bom' : 'mau'}>{brl0(ind.lucro)}</span>} classe="destaque"
           detalhe={<>margem {pct(ind.margem)}{r?.analytics && resumo?.chave === (chaveResumo ?? '') && <><br />operação toda na Utmify: <b>{brl0(r.analytics.lucro / 100)}</b></>}</>}
           titulo="Lucro das vendas atribuídas aos anúncios. O painel da Utmify soma também as vendas sem rastreio (orgânico, link da bio), por isso o total dela é maior." />
-        <Kpi rotulo="ROAS" valor={x2(ind.roas)} classe="destaque"
-          detalhe={<>equilíbrio <b>{x2(roasAlvo)}</b> {ind.roas != null && <span className={ind.roas >= roasAlvo ? 'bom' : 'mau'}>{ind.roas >= roasAlvo ? '▲ acima' : '▼ abaixo'}</span>}</>}
-          titulo="Faturamento bruto ÷ investimento. O equilíbrio já considera as taxas da plataforma e o imposto sobre anúncios." />
+        <Kpi rotulo="ROI" valor={<span className={ind.roi == null ? '' : ind.roi >= meta.roi ? 'bom' : ind.roi < 1 ? 'mau' : ''}>{x2(ind.roi)}</span>} classe="destaque"
+          detalhe={<>meta <b>{r2(meta.roi)}</b> · empate 1,00 {ind.roi != null && <span className={ind.roi >= meta.roi ? 'bom' : ind.roi < 1 ? 'mau' : ''}>{ind.roi >= meta.roi ? '▲ na meta' : ind.roi >= 1 ? '◐ lucro abaixo da meta' : '▼ prejuízo'}</span>}{r?.analytics && resumo?.chave === (chaveResumo ?? '') && <><br />operação toda na Utmify: <b>{x2(r.analytics.roi)}</b></>}</>}
+          titulo="Faturamento líquido ÷ investimento (mesma conta da Utmify). 1,00 = empate; a meta é configurável em Metas." />
         <Kpi rotulo="CPA por comprador" valor={brl(ind.cpaComprador)}
-          detalhe={<>equilíbrio <b>{brl(cpaAlvo)}</b> {ind.cpaComprador != null && cpaAlvo != null && <span className={ind.cpaComprador <= cpaAlvo ? 'bom' : 'mau'}>{ind.cpaComprador <= cpaAlvo ? '▲' : '▼'}</span>}</>}
-          titulo="Investimento ÷ compradores do produto principal. A Utmify conta cada order bump como uma venda; aqui conta pessoas." />
+          detalhe={<>meta <b>{brl(meta.cpa)}</b> · empate {brl(eq.cpaEq)} {ind.cpaComprador != null && meta.cpa != null && <span className={ind.cpaComprador <= meta.cpa ? 'bom' : ''}>{ind.cpaComprador <= meta.cpa ? '▲' : ''}</span>}</>}
+          titulo="Investimento ÷ compradores do produto principal. A Utmify conta cada order bump como uma venda; aqui conta pessoas. Meta = CPA que entrega o ROI meta." />
         <Kpi rotulo="Compradores" valor={int(ind.compradores)} detalhe={`${int(s.vendas)} itens vendidos · ${x2(1 + (ind.extrasPorComprador ?? 0))} por pessoa`} />
         <Kpi rotulo="Ticket por comprador" valor={brl(ind.ticketComprador)} detalhe="bruto, com bumps" />
         <Kpi rotulo="Pix / vendas pendentes" valor={brl0(ind.receitaPend)} detalhe={`${int(ind.pendentes)} pedidos aguardando`} />
@@ -94,7 +93,7 @@ export default function VisaoGeral() {
       <div className="card" style={{ marginBottom: 14 }}>
         <div className="card-cab">
           <h2>Funil do período</h2>
-          <span className="mut pequeno">referência: média da conta em 30 dias</span>
+          <span className="mut pequeno">referência: {base.ref.rotulo}</span>
         </div>
         <div className="funil">
           {etapas.map((e, i) => {
@@ -107,7 +106,7 @@ export default function VisaoGeral() {
                 <div className="taxa">
                   {e.taxa != null ? <>{e.rt} <b>{i === 5 ? x2(e.taxa) : pct(e.taxa)}</b></> : e.rt}
                 </div>
-                <div className="ref">{typeof e.ref === 'string' ? e.ref : refv != null ? `conta: ${i === 5 ? x2(refv) : pct(refv)}` : ''}</div>
+                <div className="ref">{typeof e.ref === 'string' ? e.ref : refv != null ? `ref.: ${i === 5 ? x2(refv) : pct(refv)}` : ''}</div>
               </div>
             );
           })}
@@ -187,14 +186,14 @@ export default function VisaoGeral() {
         <div className="card">
           <div className="card-cab"><h2>Por conta de anúncio</h2></div>
           <table className="tabela">
-            <thead><tr><th>Conta</th><th className="num">Invest.</th><th className="num">Lucro</th><th className="num">ROAS</th></tr></thead>
+            <thead><tr><th>Conta</th><th className="num">Invest.</th><th className="num">Lucro</th><th className="num">ROI</th></tr></thead>
             <tbody>
               {contas.map((c) => (
                 <tr key={c.id}>
                   <td>{c.nome}</td>
                   <td className="num">{brl0(c.ind.invest)}</td>
                   <td className={`num ${c.ind.lucro >= 0 ? 'bom' : 'mau'}`}>{brl0(c.ind.lucro)}</td>
-                  <td className="num">{x2(c.ind.roas)}</td>
+                  <td className="num">{x2(c.ind.roi)}</td>
                 </tr>
               ))}
             </tbody>
@@ -209,7 +208,7 @@ export default function VisaoGeral() {
             <Link href="/criativos" className="pequeno">todos os criativos</Link>
           </div>
           <table className="tabela">
-            <thead><tr><th>Criativo</th><th>Leitura</th><th className="num">Lucro</th><th className="num">CPA/comprador</th><th className="num">ROAS</th></tr></thead>
+            <thead><tr><th>Criativo</th><th>Leitura</th><th className="num">Lucro</th><th className="num">CPA/comprador</th><th className="num">ROI</th></tr></thead>
             <tbody>
               {criativos.slice(0, 6).map((c) => (
                 <tr key={c.cod} className="clic" onClick={() => (location.href = `/criativo/${encodeURIComponent(c.cod)}`)}>
@@ -217,7 +216,7 @@ export default function VisaoGeral() {
                   <td><SeloChip selo={c.sl.selo} motivo={c.sl.motivo} pausado={!c.noAr} /></td>
                   <td className={`num ${c.i.lucro >= 0 ? 'bom' : 'mau'}`}>{brl0(c.i.lucro)}</td>
                   <td className="num">{brl(c.i.cpaComprador)}</td>
-                  <td className="num">{x2(c.i.roas)}</td>
+                  <td className="num">{x2(c.i.roi)}</td>
                 </tr>
               ))}
             </tbody>

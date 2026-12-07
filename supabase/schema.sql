@@ -526,3 +526,13 @@ begin
 end $$;
 drop trigger if exists config_antes on public.config;
 create trigger config_antes before update on public.config for each row execute function public.config_antes();
+
+-- Meta de ROI e referência de "métricas boas" (período bom ou dias que bateram a meta)
+alter table public.config
+  add column if not exists roi_meta numeric(6,2) not null default 1.6,
+  add column if not exists ref_modo text not null default 'periodo',
+  add column if not exists ref_de date default '2026-11-27',
+  add column if not exists ref_ate date default '2026-12-07',
+  add column if not exists ref_snapshot jsonb;
+alter table public.config drop constraint if exists config_ref_modo_check;
+alter table public.config add constraint config_ref_modo_check check (ref_modo in ('periodo','dias_bons'));

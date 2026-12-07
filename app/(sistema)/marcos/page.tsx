@@ -140,7 +140,7 @@ function AntesDepois({ m }: { m: Marco }) {
       <div className="mc-ad">
         {cel('Invest./dia', a.invest / diasA, diasD ? d.invest / diasD : null, brl0)}
         {cel('CPA/comprador', a.cpaComprador, d.cpaComprador, (v) => brl(v), true)}
-        {cel('ROAS', a.roas, d.roas, x2)}
+        {cel('ROI', a.roi, d.roi, x2)}
         {cel('CTR', a.ctr, d.ctr, (v) => pct(v, 2))}
       </div>
       <div className="mut pequeno" style={{ marginTop: 2 }}>

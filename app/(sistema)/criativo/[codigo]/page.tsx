@@ -21,7 +21,7 @@ export default function Criativo({ params }: { params: Promise<{ codigo: string 
   const [p, setP] = useState<Periodo>('30d');
   const per = usePeriodo(p);
   const fronts = base.config.produtos_front;
-  const { eq, ind: ref } = base.ref;
+  const { eq, ind: ref, meta } = base.ref;
   const doCriativo = (id: string) => codigoCriativo(base.objetos.get(id)?.nome ?? id) === codigo;
 
   const linhas = per.linhas.filter((l) => doCriativo(l.objeto_id));
@@ -64,24 +64,24 @@ export default function Criativo({ params }: { params: Promise<{ codigo: string 
       <div className="kpis">
         <Kpi rotulo="Investimento" valor={brl0(ind.invest)} />
         <Kpi rotulo="Lucro" valor={<span className={ind.lucro >= 0 ? 'bom' : 'mau'}>{brl0(ind.lucro)}</span>} detalhe={`margem ${pct(ind.margem)}`} />
-        <Kpi rotulo="ROAS" valor={x2(ind.roas)} detalhe={`equilíbrio ${x2(base.config.roas_alvo ?? eq.roasEq)}`} />
+        <Kpi rotulo="ROI" valor={<span className={ind.roi != null && ind.roi >= meta.roi ? 'bom' : ind.roi != null && ind.roi < 1 ? 'mau' : ''}>{x2(ind.roi)}</span>} detalhe={`meta ${x2(meta.roi)} · ROAS ${x2(ind.roas)}`} />
         <Kpi rotulo="Compradores" valor={int(ind.compradores)} detalhe={`${x2(1 + (ind.extrasPorComprador ?? 0))} itens por pessoa`} />
-        <Kpi rotulo="CPA por comprador" valor={brl(ind.cpaComprador)} detalhe={`equilíbrio ${brl(base.config.cpa_front_alvo ?? eq.cpaEq)}`} />
-        <Kpi rotulo="CPM" valor={brl(ind.cpm)} detalhe={`conta ${brl(ref.cpm)}`} />
+        <Kpi rotulo="CPA por comprador" valor={brl(ind.cpaComprador)} detalhe={`meta ${brl(meta.cpa)} · empate ${brl(eq.cpaEq)}`} />
+        <Kpi rotulo="CPM" valor={brl(ind.cpm)} detalhe={`ref. ${brl(ref.cpm)}`} />
         <Kpi rotulo="Frequência" valor={x2(ind.freq)} detalhe={`limite ${x2(base.config.freq_limite)}`} />
       </div>
 
       <div className="card" style={{ marginBottom: 14 }}>
         <div className="card-cab">
           <h2>Onde este criativo ganha e perde</h2>
-          <span className="mut pequeno">comparado com a média da conta em 30 dias</span>
+          <span className="mut pequeno">comparado com a referência: {base.ref.rotulo}</span>
         </div>
         <div className="diag">
           {diag.map((d) => (
             <div key={d.k} className={d.mau ? 'mau' : d.bom ? 'bom' : ''} title={d.mau ? d.problema : undefined}>
               <div className="t">{d.rotulo}</div>
               <div className="v">{d.k === 'ctr' ? pct(d.v, 2) : pct(d.v, d.k === 'ret75' ? 1 : 0)}</div>
-              <div className="c">conta {d.k === 'ctr' ? pct(d.b, 2) : pct(d.b, d.k === 'ret75' ? 1 : 0)} {d.razao != null && `· ${d.razao >= 1 ? '+' : ''}${Math.round((d.razao - 1) * 100)}%`}</div>
+              <div className="c">ref. {d.k === 'ctr' ? pct(d.b, 2) : pct(d.b, d.k === 'ret75' ? 1 : 0)} {d.razao != null && `· ${d.razao >= 1 ? '+' : ''}${Math.round((d.razao - 1) * 100)}%`}</div>
               {d.mau && <div className="pequeno" style={{ color: 'var(--vermelho)', marginTop: 4 }}>{d.problema}</div>}
             </div>
           ))}
@@ -112,7 +112,7 @@ export default function Criativo({ params }: { params: Promise<{ codigo: string 
           <div className="card scroll">
             <h3>Onde ele está rodando</h3>
             <table className="tabela">
-              <thead><tr><th>Anúncio</th><th>Campanha / conjunto</th><th>Status</th><th className="num">Invest.</th><th className="num">Compr.</th><th className="num">CPA/compr.</th><th className="num">ROAS</th></tr></thead>
+              <thead><tr><th>Anúncio</th><th>Campanha / conjunto</th><th>Status</th><th className="num">Invest.</th><th className="num">Compr.</th><th className="num">CPA/compr.</th><th className="num">ROI</th></tr></thead>
               <tbody>
                 {ads.map((a) => {
                   const i = indicadores(somar(porAd.get(a.id) ?? [], fronts));
@@ -126,7 +126,7 @@ export default function Criativo({ params }: { params: Promise<{ codigo: string 
                       <td className="num">{brl0(i.invest)}</td>
                       <td className="num">{int(i.compradores)}</td>
                       <td className="num">{brl(i.cpaComprador)}</td>
-                      <td className="num">{x2(i.roas)}</td>
+                      <td className="num">{x2(i.roi)}</td>
                     </tr>
                   );
                 })}

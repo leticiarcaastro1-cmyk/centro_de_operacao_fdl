@@ -102,6 +102,13 @@ export type Config = {
   produtos_front: string[];
   cpa_front_alvo: number | null;
   roas_alvo: number | null;
+  /** ROI (faturamento líquido ÷ investimento) considerado bom. 1,0 = empate. */
+  roi_meta: number;
+  /** Referência de "métricas boas": um período bom ou os dias que bateram a meta de ROI. */
+  ref_modo: 'periodo' | 'dias_bons';
+  ref_de: string | null;
+  ref_ate: string | null;
+  ref_snapshot: any | null;
   min_vendas_julgar: number;
   stop_loss_mult: number;
   freq_limite: number;

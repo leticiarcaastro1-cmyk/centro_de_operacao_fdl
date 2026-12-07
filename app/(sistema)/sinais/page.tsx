@@ -26,7 +26,7 @@ export default function Sinais() {
           <h1 className="h-pagina">Sinais do dia</h1>
           <p className="sub-pagina" style={{ margin: 0 }}>
             O que pede ação agora, calculado a partir das regras do Método. Dados de {ultima ? fdh(ultima) : '—'}.
-            Equilíbrio atual: ROAS {x2(base.config.roas_alvo ?? base.ref.eq.roasEq)} · CPA por comprador {brl(base.config.cpa_front_alvo ?? base.ref.eq.cpaEq)}.
+            Meta: ROI {x2(base.ref.meta.roi)} · CPA por comprador {brl(base.ref.meta.cpa)}. Empate: ROI 1,00 · CPA {brl(base.ref.eq.cpaEq)}.
           </p>
         </div>
       </div>

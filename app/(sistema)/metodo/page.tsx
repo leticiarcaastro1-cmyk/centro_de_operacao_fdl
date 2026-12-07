@@ -30,8 +30,9 @@ export default function Metodo() {
     ['Página → checkout', 'inícios de checkout ÷ página carregada', 'compare com a sua média (quiz muda muito a taxa)', pct(i.taxaIc, 0), 'Problema de página/quiz/oferta, não do anúncio.'],
     ['Checkout → compra', 'compradores ÷ inícios de checkout', 'checkout de produto digital costuma converter 30–50%', pct(i.convCheckout, 0), 'Preço, Pix não pago, cartão recusado, checkout lento.'],
     ['Itens por comprador', 'vendas ÷ compradores', 'quanto maior, mais o order bump paga o tráfego', x2(i.extrasPorComprador != null ? 1 + i.extrasPorComprador : null), 'Testar oferta e ordem dos bumps.'],
-    ['CPA por comprador', 'investimento ÷ compradores do produto principal', `equilíbrio da operação: ${brl(ref.eq.cpaEq)}`, brl(i.cpaComprador), 'Métrica final de compra de mídia.'],
-    ['ROAS', 'faturamento bruto ÷ investimento', `equilíbrio da operação: ${x2(ref.eq.roasEq)}`, x2(i.roas), 'Abaixo do equilíbrio = cada R$ investido perde dinheiro.'],
+    ['CPA por comprador', 'investimento ÷ compradores do produto principal', `meta: ${brl(ref.meta.cpa)} · empate: ${brl(ref.eq.cpaEq)}`, brl(i.cpaComprador), 'Métrica final de compra de mídia.'],
+    ['ROI', 'faturamento líquido ÷ investimento (igual à Utmify)', `meta da operação: ${x2(ref.meta.roi)} · empate: 1,00`, x2(i.roi), 'Abaixo de 1,00 = cada R$ investido perde dinheiro.'],
+    ['ROAS', 'faturamento bruto ÷ investimento', 'informativo (o ROI já desconta taxas e imposto)', x2(i.roas), '—'],
     ['Frequência', 'impressões ÷ pessoas alcançadas', 'público frio: atenção acima de 2,5–3', i.freq ? i.freq.toFixed(2) : '—', 'Saturação: ampliar público ou renovar criativo.'],
   ];
 
@@ -40,7 +41,8 @@ export default function Metodo() {
       <h1 className="h-pagina">Método</h1>
       <p className="sub-pagina">
         O benchmark de mercado de tráfego direct response que embasa o sistema, e como cada regra foi traduzida para a sua operação.
-        A coluna “sua referência” vem dos seus últimos 30 dias ({fd(ref.de)} a {fd(ref.ate)}).
+        A coluna “sua referência” vem de um período em que a operação deu lucro bom ({ref.rotulo}: {fd(ref.de)} a {fd(ref.ate)}),
+        e não da média do histórico, que inclui meses ruins. A referência e a meta de ROI se ajustam em Metas.
       </p>
 
       <div className="card">
@@ -56,7 +58,7 @@ export default function Metodo() {
       <h2>2. Métricas, fórmula, referência de mercado e a sua</h2>
       <div className="card scroll" style={{ padding: 0 }}>
         <table className="tabela">
-          <thead><tr><th>Métrica</th><th>Como calcula</th><th>Referência de mercado (2026)</th><th className="num">Sua referência</th><th>Se estiver ruim, costuma ser…</th></tr></thead>
+          <thead><tr><th>Métrica</th><th>Como calcula</th><th>Referência de mercado (2026)</th><th className="num">Sua referência boa</th><th>Se estiver ruim, costuma ser…</th></tr></thead>
           <tbody>{linhas.map((l) => <tr key={l[0]}><td><b>{l[0]}</b></td><td>{l[1]}</td><td>{l[2]}</td><td className="num">{l[3]}</td><td>{l[4]}</td></tr>)}</tbody>
         </table>
       </div>
@@ -67,7 +69,8 @@ export default function Metodo() {
         <ul style={{ margin: 0 }}>
           <li><b>Não julgar cedo.</b> O mercado usa um piso de gasto de 2× a 3× o CPA alvo por criativo antes de decidir. Abaixo de 2× o CPA de equilíbrio o criativo fica “Em teste”.</li>
           <li><b>Stop-loss.</b> Gastou 2× o CPA sem nenhuma venda: pausar. É a regra de corte mais citada por gestores e ferramentas de regras automáticas (ajustável em Metas).</li>
-          <li><b>Escalar com folga e volume.</b> Selo “Escalar” exige 15% acima do equilíbrio e um mínimo de compradores; o sinal de escala sugere subir até 20% por vez.</li>
+          <li><b>Meta de ROI, não empate.</b> O selo “Escalar” exige ROI na meta (padrão 1,6) e um mínimo de compradores; “Lucro abaixo da meta” é ROI entre 1,0 e a meta; abaixo de 1,0 é prejuízo. O sinal de escala sugere subir até 20% por vez.</li>
+          <li><b>Comparar com o que deu certo.</b> Gancho, CTR, connect, página → checkout e checkout → compra de cada criativo são comparados com o período bom, não com a média dos meses ruins.</li>
           <li><b>Fase de aprendizado.</b> O Meta diz que o conjunto sai do aprendizado com cerca de 50 resultados na semana após a última edição significativa, e não publica um percentual fixo de orçamento. Os 20% são convenção de mercado; o sistema marca como “reinicia aprendizado” edições acima disso, trocas de criativo, público, lance e estrutura, e sugere não mexer por 3 dias.</li>
           <li><b>Fadiga.</b> Sinais que aparecem antes do CPA piorar: CTR caindo 20%+ do melhor momento do próprio criativo, gancho caindo 15%+, CPM subindo ~18%+, frequência acima de 2,5–3 em público frio. O sistema exige queda de CTR mais um segundo sinal.</li>
           <li><b>Renovação.</b> Referência de 7 a 14 dias entre lotes de criativos novos e alerta quando mais de metade do investimento depende de um único criativo.</li>
@@ -79,7 +82,8 @@ export default function Metodo() {
       <div className="card">
         <ul style={{ margin: 0 }}>
           <li><b>Order bump conta como venda na Utmify.</b> Por isso o CPA da Utmify (por item) parece menor que o real. O sistema separa <b>compradores</b> (produto principal) de itens e usa o CPA por comprador.</li>
-          <li><b>Equilíbrio com taxas reais:</b> sobram {brl(ref.eq.k)} de cada R$ 1,00 bruto após taxas e o Meta cobra {pct(ref.eq.t)} de imposto sobre o investimento → ROAS de equilíbrio {x2(ref.eq.roasEq)}.</li>
+          <li><b>Empate com taxas reais:</b> sobram {brl(ref.eq.k)} de cada R$ 1,00 bruto após taxas e o Meta cobra {pct(ref.eq.t)} de imposto sobre o investimento → ROI 1,00 equivale a CPA de {brl(ref.eq.cpaEq)} por comprador. Usado só para stop-loss e para separar lucro de prejuízo.</li>
+          <li><b>ROI dos anúncios × ROI da Utmify:</b> o painel da Utmify soma vendas sem rastreio (orgânico, link da bio), por isso o ROI total dela fica um pouco acima do ROI atribuído aos anúncios.</li>
           <li><b>Pagamento é parte do funil:</b> Pix pendente e cartão recusado aparecem na Visão geral e viram sinal quando passam do normal.</li>
           <li><b>Vendas sem rastreio</b> não entram em nenhum criativo; acima de ~8% o sistema avisa para conferir UTMs.</li>
           <li><b>Código do criativo no nome do anúncio</b> (“165 FDL”, “172”) é o que junta o mesmo criativo em campanhas diferentes. Mantenha esse padrão nos próximos.</li>

@@ -9,7 +9,7 @@ import {
 import { brl, brl0, fd, hojeSP, int, normaliza, pct, somaDias, x2 } from '@/lib/format';
 import { Cobertura, SeletorPeriodo, SeloChip } from '@/components/Pecas';
 
-type Col = 'invest' | 'lucro' | 'roas' | 'compradores' | 'cpaComprador' | 'hook' | 'ret75' | 'ctr' | 'connect' | 'taxaIc' | 'convCheckout' | 'idade' | 'selo';
+type Col = 'invest' | 'lucro' | 'roi' | 'compradores' | 'cpaComprador' | 'hook' | 'ret75' | 'ctr' | 'connect' | 'taxaIc' | 'convCheckout' | 'idade' | 'selo';
 
 export default function Criativos() {
   const base = useBase();
@@ -22,7 +22,7 @@ export default function Criativos() {
   const [filtroSelo, setFiltroSelo] = useState<Selo | ''>('');
   const [ord, setOrd] = useState<{ c: Col; desc: boolean }>({ c: 'invest', desc: true });
   const fronts = base.config.produtos_front;
-  const { eq, ind: ref } = base.ref;
+  const { eq, ind: ref, meta } = base.ref;
 
   const lista = useMemo(() => {
     const nome = (id: string) => base.objetos.get(id)?.nome ?? id;
@@ -95,7 +95,7 @@ export default function Criativos() {
         </select>
         <label className="check"><input type="checkbox" checked={soAtivos} onChange={(e) => setSoAtivos(e.target.checked)} /> Só no ar</label>
         <span className="mut pequeno">
-          Referência da conta (30 dias): gancho {pct(ref.hook, 0)} · CTR {pct(ref.ctr, 2)} · página→checkout {pct(ref.taxaIc, 0)} · checkout→compra {pct(ref.convCheckout, 0)}
+          Referência ({base.ref.rotulo}): gancho {pct(ref.hook, 0)} · CTR {pct(ref.ctr, 2)} · página→checkout {pct(ref.taxaIc, 0)} · checkout→compra {pct(ref.convCheckout, 0)}
         </span>
       </div>
       <Cobertura {...per} />
@@ -109,7 +109,7 @@ export default function Criativos() {
               <th>Onde perde</th>
               {th('invest', 'Invest.')}
               {th('lucro', 'Lucro')}
-              {th('roas', 'ROAS')}
+              {th('roi', 'ROI', 'Faturamento líquido ÷ investimento (1,00 = empate)')}
               {th('compradores', 'Compr.')}
               {th('cpaComprador', 'CPA/compr.')}
               {th('hook', 'Gancho', 'Visualizações de 3s ÷ impressões')}
@@ -136,9 +136,9 @@ export default function Criativos() {
                 <td className="pequeno" title={c.gar?.problema}>{c.gar ? c.gar.rotulo.split(' (')[0] : <span className="mut">—</span>}</td>
                 <td className="num">{brl0(c.ind.invest)}</td>
                 <td className={`num ${c.ind.lucro >= 0 ? 'bom' : 'mau'}`}>{brl0(c.ind.lucro)}</td>
-                <td className="num">{x2(c.ind.roas)}</td>
+                <td className={`num ${c.ind.roi != null && c.ind.roi >= meta.roi ? 'bom' : c.ind.roi != null && c.ind.roi < 1 ? 'mau' : ''}`}>{x2(c.ind.roi)}</td>
                 <td className="num">{int(c.ind.compradores)}</td>
-                <td className={`num ${vsRef(c.ind.cpaComprador, base.config.cpa_front_alvo ?? eq.cpaEq, false)}`}>{brl(c.ind.cpaComprador)}</td>
+                <td className={`num ${vsRef(c.ind.cpaComprador, meta.cpa, false)}`}>{brl(c.ind.cpaComprador)}</td>
                 <td className={`num ${vsRef(c.ind.hook, ref.hook)}`}>{pct(c.ind.hook, 0)}</td>
                 <td className={`num ${vsRef(c.ind.ret75, ref.ret75)}`}>{pct(c.ind.ret75, 1)}</td>
                 <td className={`num ${vsRef(c.ind.ctr, ref.ctr)}`}>{pct(c.ind.ctr, 2)}</td>
@@ -153,7 +153,7 @@ export default function Criativos() {
         </table>
       </div>
       <p className="mut pequeno">
-        Período {fd(per.de)} a {fd(per.ate)}. Verde/vermelho nas taxas = 15% acima / 20% abaixo da média da conta. Passe o mouse no selo para ver o motivo.
+        Período {fd(per.de)} a {fd(per.ate)}. ROI verde = na meta ({x2(meta.roi)}); vermelho = prejuízo. Nas taxas, verde/vermelho = 15% acima / 20% abaixo da referência boa. Passe o mouse no selo para ver o motivo.
       </p>
     </div>
   );

@@ -69,7 +69,7 @@ export default function Campanhas() {
         <td><SeloChip selo={sl.selo} motivo={sl.motivo} /></td>
         <td className="num">{brl0(n.ind.invest)}</td>
         <td className={`num ${n.ind.lucro >= 0 ? 'bom' : 'mau'}`}>{brl0(n.ind.lucro)}</td>
-        <td className="num">{x2(n.ind.roas)}</td>
+        <td className={`num ${n.ind.roi != null && n.ind.roi >= base.ref.meta.roi ? 'bom' : n.ind.roi != null && n.ind.roi < 1 ? 'mau' : ''}`}>{x2(n.ind.roi)}</td>
         <td className="num">{int(n.ind.compradores)}</td>
         <td className="num">{brl(n.ind.cpaComprador)}</td>
         <td className="num">{brl(n.ind.cpm)}</td>
@@ -101,7 +101,7 @@ export default function Campanhas() {
           {contas.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
         </select>
         <label className="check"><input type="checkbox" checked={soAtivas} onChange={(e) => setSoAtivas(e.target.checked)} /> Só campanhas ativas</label>
-        <span className="mut pequeno">Equilíbrio: ROAS {x2(base.config.roas_alvo ?? eq.roasEq)} · CPA por comprador {brl(base.config.cpa_front_alvo ?? eq.cpaEq)}</span>
+        <span className="mut pequeno">Meta: ROI {x2(base.ref.meta.roi)} · CPA por comprador {brl(base.ref.meta.cpa)} — empate: ROI 1,00 · CPA {brl(eq.cpaEq)}</span>
       </div>
       <Cobertura {...per} />
       <div className="card scroll" style={{ padding: 0 }}>
@@ -109,7 +109,7 @@ export default function Campanhas() {
           <thead>
             <tr>
               <th>Nome</th><th>Status</th><th className="num">Orçam./dia</th><th>Leitura</th><th className="num">Invest.</th>
-              <th className="num">Lucro</th><th className="num">ROAS</th><th className="num">Compr.</th><th className="num">CPA/compr.</th>
+              <th className="num">Lucro</th><th className="num">ROI</th><th className="num">Compr.</th><th className="num">CPA/compr.</th>
               <th className="num">CPM</th><th className="num">CTR</th><th className="num" title="Página carregada ÷ cliques">Connect</th>
               <th className="num" title="Inícios de checkout ÷ página">Pág→ck</th><th className="num" title="Compradores ÷ inícios de checkout">Ck→compra</th><th />
             </tr>
@@ -132,7 +132,7 @@ export default function Campanhas() {
             <tr>
               <td>Total</td><td /><td /><td />
               <td className="num">{brl0(total.invest)}</td><td className={`num ${total.lucro >= 0 ? 'bom' : 'mau'}`}>{brl0(total.lucro)}</td>
-              <td className="num">{x2(total.roas)}</td><td className="num">{int(total.compradores)}</td><td className="num">{brl(total.cpaComprador)}</td>
+              <td className="num">{x2(total.roi)}</td><td className="num">{int(total.compradores)}</td><td className="num">{brl(total.cpaComprador)}</td>
               <td className="num">{brl(total.cpm)}</td><td className="num">{pct(total.ctr, 2)}</td><td className="num">{pct(total.connect, 0)}</td>
               <td className="num">{pct(total.taxaIc, 0)}</td><td className="num">{pct(total.convCheckout, 0)}</td><td />
             </tr>

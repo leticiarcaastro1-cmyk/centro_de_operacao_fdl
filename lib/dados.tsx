@@ -2,8 +2,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { sb } from './supabase';
 import { nomeCanal } from './acessos';
-import { diasEntre, hojeSP, somaDias } from './format';
-import { equilibrio, indicadores, somar, type Equilibrio, type Indicadores, type Soma } from './metricas';
+import { diasEntre, fdc, hojeSP, somaDias } from './format';
+import { agrupar, calcularMeta, equilibrio, indicadores, somar, somaVazia, type Equilibrio, type Indicadores, type Meta, type Soma } from './metricas';
 import type { Config, Etiqueta, Linha, Marco, Objeto, Resumo, SyncLog } from './types';
 
 const CAMPOS =
@@ -11,7 +11,8 @@ const CAMPOS =
 
 const CONFIG_PADRAO: Config = {
   produtos_front: ['Fórmula da Leitura (LowTicket)', 'Letrix'],
-  cpa_front_alvo: null, roas_alvo: null, min_vendas_julgar: 10, stop_loss_mult: 2, freq_limite: 2.5,
+  cpa_front_alvo: null, roas_alvo: null, roi_meta: 1.6, ref_modo: 'periodo', ref_de: '2026-11-27', ref_ate: '2026-12-07', ref_snapshot: null,
+  min_vendas_julgar: 10, stop_loss_mult: 2, freq_limite: 2.5,
   queda_ctr_fadiga: 0.2, queda_hook_fadiga: 0.15, alta_cpm_alerta: 0.18, variacao_orcamento: 0.2,
   atualizado_por: null, atualizado_em: '',
 };
@@ -56,8 +57,11 @@ type Base = {
   resumos: Map<string, Resumo>;
   sync: SyncLog[];
   diasComDado: Set<string>;
-  /** referência da conta: janela de 30 dias (ou o histórico diário disponível) */
-  ref: { soma: Soma; ind: Indicadores; eq: Equilibrio; de: string; ate: string };
+  /**
+   * ref.soma/ind = "métricas boas" de comparação (período bom escolhido ou dias que bateram a meta de ROI);
+   * ref.eq = ponto de empate calculado com as taxas reais dos últimos 30 dias; ref.meta = ROI meta e CPA que o entrega.
+   */
+  ref: { soma: Soma; ind: Indicadores; eq: Equilibrio; meta: Meta; de: string; ate: string; rotulo: string; painel: any | null };
   recarregar: () => void;
 };
 const Ctx = createContext<Base | null>(null);
@@ -86,7 +90,7 @@ export function BaseProvider({ children }: { children: React.ReactNode }) {
       const config: Config = { ...CONFIG_PADRAO, ...(cfg.data ?? {}) };
       config.cpa_front_alvo = config.cpa_front_alvo == null ? null : +config.cpa_front_alvo;
       config.roas_alvo = config.roas_alvo == null ? null : +config.roas_alvo;
-      for (const k of ['stop_loss_mult', 'freq_limite', 'queda_ctr_fadiga', 'queda_hook_fadiga', 'alta_cpm_alerta', 'variacao_orcamento'] as const)
+      for (const k of ['roi_meta', 'stop_loss_mult', 'freq_limite', 'queda_ctr_fadiga', 'queda_hook_fadiga', 'alta_cpm_alerta', 'variacao_orcamento'] as const)
         (config as any)[k] = +(config as any)[k];
       const linhasDia = diario.map(num);
       const j30 = jan.length ? { linhas: jan.map(num), de: jan[0].de, ate: jan[0].ate } : null;
@@ -132,15 +136,45 @@ export function BaseProvider({ children }: { children: React.ReactNode }) {
   }, [carregar]);
 
   const ref = useMemo(() => {
-    const fronts = st.config.produtos_front;
-    const linhas = st.janela30?.linhas.length ? st.janela30.linhas : st.diario;
-    const soma = somar(linhas, fronts);
-    return {
-      soma, ind: indicadores(soma), eq: equilibrio(soma),
-      de: st.janela30?.de ?? st.diario[0]?.data ?? hojeSP(),
-      ate: st.janela30?.ate ?? st.diario[st.diario.length - 1]?.data ?? hojeSP(),
-    };
-  }, [st.janela30, st.diario, st.config]);
+    const cfg = st.config;
+    const fronts = cfg.produtos_front;
+    // Empate: taxas reais dos últimos 30 dias (é conta de taxa/imposto, não de desempenho)
+    const base30 = somar(st.janela30?.linhas.length ? st.janela30.linhas : st.diario, fronts);
+    const eq = equilibrio(base30);
+    let soma: Soma | null = null, de = '', ate = '', rotulo = '', painel: any = null;
+    if (cfg.ref_modo === 'dias_bons') {
+      // dias da conta que bateram a meta de ROI (com investimento relevante)
+      const porDia = agrupar(st.diario, (l) => l.data!);
+      const bons = [...porDia.entries()].filter(([, ls]) => {
+        const s = somar(ls, fronts);
+        return s.invest >= 300 && s.receita_liq / s.invest >= cfg.roi_meta;
+      });
+      if (bons.length >= 5) {
+        soma = somar(bons.flatMap(([, ls]) => ls), fronts);
+        const ds = bons.map(([d]) => d).sort();
+        de = ds[0]; ate = ds[ds.length - 1];
+        rotulo = `${bons.length} dias com ROI ≥ ${cfg.roi_meta.toFixed(2).replace('.', ',')}`;
+      }
+    }
+    if (!soma && cfg.ref_de) {
+      de = cfg.ref_de; ate = cfg.ref_ate ?? hojeSP();
+      const dias = diasEntre(de, ate);
+      const completo = dias.every((d) => st.diasComDado.has(d));
+      const snap = cfg.ref_snapshot;
+      if (completo) soma = somar(st.diario.filter((l) => l.data! >= de && l.data! <= ate), fronts);
+      else if (snap && snap.de === de && (snap.ate === ate || !cfg.ref_ate)) {
+        soma = { ...somaVazia(), ...snap, produtos: snap.produtos ?? {} } as Soma;
+        painel = snap.painel ?? null;
+        if (!cfg.ref_ate) ate = snap.ate;
+      }
+      if (soma) rotulo = `período bom ${fdc(de)} a ${fdc(ate)}`;
+    }
+    if (!soma) {
+      soma = base30; de = st.janela30?.de ?? hojeSP(); ate = st.janela30?.ate ?? hojeSP();
+      rotulo = 'média dos últimos 30 dias';
+    }
+    return { soma, ind: indicadores(soma), eq, meta: calcularMeta(soma, eq, cfg), de, ate, rotulo, painel };
+  }, [st.janela30, st.diario, st.diasComDado, st.config]);
 
   const valor = useMemo(() => ({ ...st, ref, recarregar: () => setVersao((v) => v + 1) }) as Base, [st, ref]);
   return <Ctx.Provider value={valor}>{children}</Ctx.Provider>;

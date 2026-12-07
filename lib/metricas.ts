@@ -118,41 +118,49 @@ export function codigoCriativo(nome: string) {
 export type Selo = 'escalar' | 'manter' | 'atencao' | 'abaixo' | 'cortar' | 'teste';
 export const SELOS: Record<Selo, { rotulo: string; ico: string; ordem: number }> = {
   escalar: { rotulo: 'Escalar', ico: '▲', ordem: 1 },
-  manter: { rotulo: 'Lucrativo', ico: '●', ordem: 2 },
-  atencao: { rotulo: 'No limite', ico: '◐', ordem: 3 },
+  manter: { rotulo: 'Na meta', ico: '●', ordem: 2 },
+  atencao: { rotulo: 'Lucro abaixo da meta', ico: '◐', ordem: 3 },
   teste: { rotulo: 'Em teste', ico: '○', ordem: 4 },
-  abaixo: { rotulo: 'Abaixo do equilíbrio', ico: '▼', ordem: 5 },
+  abaixo: { rotulo: 'Prejuízo', ico: '▼', ordem: 5 },
   cortar: { rotulo: 'Cortar', ico: '■', ordem: 6 },
 };
 
+/** Metas da operação: ROI meta (configurável) e o CPA por comprador que entrega esse ROI. */
+export type Meta = { roi: number; cpa: number | null };
+export function calcularMeta(ref: Soma, eq: Equilibrio, cfg: Config): Meta {
+  const rpc = ref.compradores > 0 ? (ref.receita_liq + ref.imposto_ads) / ref.compradores : eq.liqPorComprador;
+  // ROI = faturamento líquido ÷ investimento; com o imposto do Meta (t): CPA = receita por comprador ÷ (ROI + t)
+  const cpa = cfg.cpa_front_alvo ?? (rpc != null ? rpc / (cfg.roi_meta + eq.t) : null);
+  return { roi: cfg.roi_meta, cpa };
+}
+
+/**
+ * Selo pelo ROI (faturamento líquido ÷ investimento, igual à Utmify):
+ *  meta (padrão 1,6) = bom · 1,0 = empate · abaixo de 1,0 = prejuízo.
+ * folga = ROI ÷ ROI meta (1 = exatamente na meta).
+ */
 export function selo(ind: Indicadores, eq: Equilibrio, cfg: Config): { selo: Selo; motivo: string; folga: number | null } {
-  const cpaEq = cfg.cpa_front_alvo ?? eq.cpaEq ?? 25;
-  const roasAlvo = cfg.roas_alvo ?? eq.roasEq;
-  // folga > 1 = melhor que o alvo
-  const folga = cfg.cpa_front_alvo
-    ? ind.cpaComprador ? cfg.cpa_front_alvo / ind.cpaComprador : null
-    : ind.roas != null ? ind.roas / roasAlvo : null;
+  const cpaEq = eq.cpaEq ?? 25;
+  const meta = cfg.roi_meta;
+  const roi = ind.roi;
+  const folga = roi != null ? roi / meta : null;
   const gastoEmCpa = ind.invest / cpaEq;
+  const r2 = (v: number) => v.toFixed(2).replace('.', ',');
 
   if (ind.compradores === 0 && ind.pendentes === 0 && gastoEmCpa >= cfg.stop_loss_mult)
-    return { selo: 'cortar', motivo: `Gastou ${gastoEmCpa.toFixed(1)}× o CPA de equilíbrio sem nenhum comprador`, folga };
+    return { selo: 'cortar', motivo: `Gastou ${gastoEmCpa.toFixed(1)}× o CPA de empate sem nenhum comprador`, folga };
   if (gastoEmCpa < 2 && ind.compradores < 3)
-    return { selo: 'teste', motivo: 'Ainda não gastou 2× o CPA de equilíbrio — cedo para julgar', folga };
-  if (folga == null) return { selo: 'teste', motivo: 'Sem dados de venda', folga };
-  if (folga >= 1.15 && ind.compradores >= cfg.min_vendas_julgar)
-    return { selo: 'escalar', motivo: `${Math.round((folga - 1) * 100)}% acima do equilíbrio com ${ind.compradores} compradores`, folga };
-  if (folga >= 1)
-    return {
-      selo: 'manter',
-      motivo: ind.compradores < cfg.min_vendas_julgar
-        ? `Lucrativo, mas com poucos compradores (${ind.compradores}) para escalar com segurança`
-        : 'Lucrativo, com pouca folga para escalar',
-      folga,
-    };
-  if (folga >= 0.85) return { selo: 'atencao', motivo: 'Perto do ponto de equilíbrio — empata ou perde pouco', folga };
-  if (gastoEmCpa >= 3)
-    return { selo: 'cortar', motivo: `${Math.round((1 - folga) * 100)}% abaixo do equilíbrio com gasto de ${gastoEmCpa.toFixed(1)}× o CPA`, folga };
-  return { selo: 'abaixo', motivo: `${Math.round((1 - folga) * 100)}% abaixo do equilíbrio`, folga };
+    return { selo: 'teste', motivo: 'Ainda não gastou 2× o CPA de empate — cedo para julgar', folga };
+  if (roi == null) return { selo: 'teste', motivo: 'Sem dados de venda', folga };
+  if (roi >= meta && ind.compradores >= cfg.min_vendas_julgar)
+    return { selo: 'escalar', motivo: `ROI ${r2(roi)} (meta ${r2(meta)}) com ${ind.compradores} compradores`, folga };
+  if (roi >= meta)
+    return { selo: 'manter', motivo: `ROI ${r2(roi)} na meta, mas com poucos compradores (${ind.compradores}) para escalar com segurança`, folga };
+  if (roi >= 1)
+    return { selo: 'atencao', motivo: `Dá lucro (ROI ${r2(roi)}), mas abaixo da meta de ${r2(meta)}`, folga };
+  if (roi < 0.85 && gastoEmCpa >= 3)
+    return { selo: 'cortar', motivo: `ROI ${r2(roi)}: prejuízo com gasto de ${gastoEmCpa.toFixed(1)}× o CPA de empate`, folga };
+  return { selo: 'abaixo', motivo: `ROI ${r2(roi)}: cada R$ 1 investido volta R$ ${r2(roi)}`, folga };
 }
 
 /* ---------------------------------------------------------------------

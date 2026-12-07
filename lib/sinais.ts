@@ -40,7 +40,7 @@ const ultimosDias = (diario: Linha[], n: number, ate = hojeSP()) => {
 export function calcularSinais({ objetos, diario, marcos, resumos, config, eq }: Entrada): Sinal[] {
   const out: Sinal[] = [];
   const fronts = config.produtos_front;
-  const cpaEq = config.cpa_front_alvo ?? eq.cpaEq ?? 25;
+  const cpaEq = eq.cpaEq ?? 25;
   const hoje = hojeSP();
   const nomeAd = (id: string) => objetos.get(id)?.nome ?? id;
   const conjuntoDe = (adId: string) => objetos.get(objetos.get(adId)?.conjunto_id ?? '') ?? null;
@@ -83,20 +83,20 @@ export function calcularSinais({ objetos, diario, marcos, resumos, config, eq }:
     if (sl.selo === 'cortar' && s.compradores > 0) {
       out.push({
         id: 'sangra-' + cod, gravidade: 'critico', area: 'Criativo',
-        titulo: `Criativo ${cod} abaixo do equilíbrio nos últimos 3 dias`,
-        porque: `${sl.motivo}. ROAS ${ind.roas?.toFixed(2) ?? '—'} contra equilíbrio de ${eq.roasEq.toFixed(2)}; lucro ${brl(ind.lucro)}.`,
+        titulo: `Criativo ${cod} dando prejuízo nos últimos 3 dias`,
+        porque: `${sl.motivo}. Lucro ${brl(ind.lucro)}.`,
         acao: 'Pausar ou reduzir o orçamento e substituir por um criativo novo.', link,
       });
     }
-    if (sl.selo === 'escalar' || (sl.folga != null && sl.folga >= 1.3 && s.compradores >= Math.max(5, Math.ceil(config.min_vendas_julgar / 2)))) {
+    if (sl.selo === 'escalar' || (sl.folga != null && sl.folga >= 1.1 && s.compradores >= Math.max(5, Math.ceil(config.min_vendas_julgar / 2)))) {
       // conjunto/campanha que controla o orçamento
       const ref = ativos.map((l) => conjuntoDe(l.objeto_id)).find((o) => o?.orcamento_dia) ?? ativos.map((l) => campanhaDe(l.objeto_id)).find((o) => o?.orcamento_dia) ?? null;
       const travado = ativos.some((l) => emAprendizado.has(l.objeto_id) || emAprendizado.has(objetos.get(l.objeto_id)?.conjunto_id ?? '') || emAprendizado.has(objetos.get(l.objeto_id)?.campanha_id ?? ''));
       const novo = ref?.orcamento_dia ? ref.orcamento_dia * (1 + config.variacao_orcamento) : null;
       out.push({
         id: 'escala-' + cod, gravidade: travado ? 'info' : 'oportunidade', area: 'Orçamento',
-        titulo: `Criativo ${cod} com folga para escalar`,
-        porque: `${Math.round(((sl.folga ?? 1) - 1) * 100)}% acima do equilíbrio em 3 dias, ${s.compradores} compradores, CPA por comprador ${brl(ind.cpaComprador)}.`,
+        titulo: `Criativo ${cod} acima da meta: espaço para escalar`,
+        porque: `ROI ${(ind.roi ?? 0).toFixed(2).replace('.', ',')} em 3 dias (meta ${config.roi_meta.toFixed(2).replace('.', ',')}), ${s.compradores} compradores, CPA por comprador ${brl(ind.cpaComprador)}.`,
         acao: travado
           ? 'Teve edição significativa nos últimos 3 dias: espere o aprendizado assentar antes de subir.'
           : ref && novo
