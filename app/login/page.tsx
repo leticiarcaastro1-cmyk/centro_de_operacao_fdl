@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { configurado, sb } from '@/lib/supabase';
 import { useAuth } from '@/components/Auth';
 import { Rodape } from '@/components/Rodape';
+import { BotaoTema } from '@/components/Tema';
 
 export default function Login() {
   const { session } = useAuth();
@@ -20,6 +21,7 @@ export default function Login() {
 
   return (
     <div className="login">
+      <div style={{ position: 'absolute', top: 14, right: 16 }}><BotaoTema /></div>
       <form
         className="login-caixa"
         onSubmit={async (e) => {

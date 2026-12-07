@@ -8,6 +8,7 @@ import { useSolicitacoes } from '@/lib/acessos';
 import { useBase, useNovidadesEsteira, useUltimaAtualizacao } from '@/lib/dados';
 import { calcularSinais } from '@/lib/sinais';
 import { relativo } from '@/lib/format';
+import { BotaoTema } from './Tema';
 
 export function Topo() {
   const path = usePathname();
@@ -55,6 +56,7 @@ export function Topo() {
         )}
       </nav>
       <div className="usuario">
+        <BotaoTema />
         <button className="quem" title={`${session?.user?.email ?? ''} · clique para mudar seu nome`} onClick={() => { setNovoNome(nome); setEditNome(true); }}>
           {nome}
         </button>

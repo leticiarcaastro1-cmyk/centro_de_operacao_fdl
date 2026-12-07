@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { configurado, sb } from '@/lib/supabase';
 import { Rodape } from '@/components/Rodape';
+import { BotaoTema } from '@/components/Tema';
 
 export default function SolicitarAcesso() {
   const [nome, setNome] = useState('');
@@ -14,6 +15,7 @@ export default function SolicitarAcesso() {
 
   return (
     <div className="login">
+      <div style={{ position: 'absolute', top: 14, right: 16 }}><BotaoTema /></div>
       {enviado ? (
         <div className="login-caixa">
           <div className="login-marca">

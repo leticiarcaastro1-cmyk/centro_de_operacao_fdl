@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { fdc, diaSemana } from '@/lib/format';
 
 /* Paleta validada (categórica, ordem fixa): azul, laranja. Texto sempre na cor de texto. */
-export const COR = ['#257de0', '#f47230'];
+export const COR = ['var(--serie1)', 'var(--serie2)'];
 
 export type Serie = { nome: string; valores: (number | null)[]; cor?: string; tracejada?: boolean };
 export type MarcoGraf = { data: string; texto: string };
@@ -87,7 +87,7 @@ export function LinhaTempo({
             <text className="eixo" x={E - 6} y={y(t) + 4} textAnchor="end">{fmt(t)}</text>
           </g>
         ))}
-        {min < 0 && <line x1={E} x2={L - D} y1={y(0)} y2={y(0)} stroke="#c3cad4" />}
+        {min < 0 && <line x1={E} x2={L - D} y1={y(0)} y2={y(0)} stroke="var(--borda2)" />}
         {dias.map((d, i) =>
           i % passo === 0 || i === dias.length - 1 ? (
             <text key={d} className="eixo" x={x(i)} y={altura - 8} textAnchor="middle">{fdc(d)}</text>
@@ -109,11 +109,11 @@ export function LinhaTempo({
         {series.map((s, i) =>
           s.valores.map((v, j) =>
             v != null && (dias.length <= 31 || j === fi) ? (
-              <circle key={s.nome + j} cx={x(j)} cy={y(v)} r={j === fi ? 4.5 : 2.5} fill={s.cor ?? COR[i]} stroke="#fff" strokeWidth={j === fi ? 2 : 1} />
+              <circle key={s.nome + j} cx={x(j)} cy={y(v)} r={j === fi ? 4.5 : 2.5} fill={s.cor ?? COR[i]} stroke="var(--sup)" strokeWidth={j === fi ? 2 : 1} />
             ) : null,
           ),
         )}
-        {fi != null && <line x1={x(fi)} x2={x(fi)} y1={T} y2={T + H} stroke="#9aa4b1" />}
+        {fi != null && <line x1={x(fi)} x2={x(fi)} y1={T} y2={T + H} stroke="var(--cinza2)" />}
       </svg>
       {fi != null && (
         <div className="dica-graf" style={{ left: `calc(${(pct * 100).toFixed(1)}% + ${pct > 0.6 ? -12 : 12}px)`, top: 30, transform: pct > 0.6 ? 'translateX(-100%)' : undefined }}>
