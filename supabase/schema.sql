@@ -405,6 +405,18 @@ begin
   return n;
 end $$;
 
+-- Regrava um dia (ou a janela '30d') de uma vez: limpa o que havia e carrega o novo payload.
+create or replace function public.substituir_anuncios(p_destino text, p_de date, p_ate date, p jsonb) returns int
+language plpgsql security definer set search_path = public as $$
+begin
+  if p_destino ~ '^\d{4}-\d{2}-\d{2}$' then
+    delete from public.metricas_dia where data = p_destino::date;
+  else
+    delete from public.metricas_periodo where janela = p_destino;
+  end if;
+  return public.ingerir_anuncios(p_destino, p_de, p_ate, p);
+end $$;
+
 -- Resumo do dashboard (JSON já compactado pela atualização)
 create or replace function public.ingerir_resumo(p_chave text, p_de date, p_ate date, p jsonb) returns void
 language sql security definer set search_path = public as $$
@@ -421,7 +433,7 @@ language sql stable security definer set search_path = public as $$
   order by d desc;
 $$;
 
-revoke all on function public.ingerir_estado(jsonb), public.ingerir_anuncios(text,date,date,jsonb),
+revoke all on function public.ingerir_estado(jsonb), public.ingerir_anuncios(text,date,date,jsonb), public.substituir_anuncios(text,date,date,jsonb),
   public.ingerir_resumo(text,date,date,jsonb), public.dias_faltando(int) from public, anon, authenticated;
 
 -- =====================================================================
@@ -502,3 +514,15 @@ begin
     end;
   end loop;
 end $$;
+
+-- Autor e data da última alteração das metas
+create or replace function public.config_antes() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  new.atualizado_em := now();
+  new.atualizado_por := public.nome_atual();
+  new.id := 1;
+  return new;
+end $$;
+drop trigger if exists config_antes on public.config;
+create trigger config_antes before update on public.config for each row execute function public.config_antes();

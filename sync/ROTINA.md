@@ -1,6 +1,6 @@
 # Rotina agendada de atualização (Utmify → Supabase)
 
-Texto exato da tarefa agendada que roda a cada 2 horas, das 7h às 23h (horário de Brasília).
+Texto exato da tarefa agendada que roda a cada 2 horas, das 6h52 às 22h52 (horário de Brasília).
 
 ---
 
@@ -8,7 +8,7 @@ Atualização automática do Centro de Operação FDL: copiar dados da Utmify pa
 
 CONTEXTO FIXO
 - Utmify: dashboard id 66152fdef2bbe284efe384ef (fuso -03:00). Use SOMENTE ferramentas de leitura da Utmify (get_meta_ad_objects, get_dashboard_summary). Nunca altere nada na Utmify nem no Meta.
-- Supabase: projeto mopjwrlwflrlnmymawhs. Use execute_sql. Só grave através das funções public.ingerir_anuncios, public.ingerir_estado, public.ingerir_resumo, dos DELETEs indicados abaixo e de um INSERT em public.sync_log. Não mexa em nenhuma outra tabela.
+- Supabase: projeto mopjwrlwflrlnmymawhs. Use execute_sql. Só grave através das funções public.substituir_anuncios, public.ingerir_estado, public.ingerir_resumo e de um INSERT em public.sync_log. Nunca rode DELETE, UPDATE ou DDL: a limpeza necessária já acontece dentro de substituir_anuncios.
 - Nunca digite números de cabeça: todo payload vem da saída do script carga.py abaixo.
 
 PASSO 0
@@ -20,8 +20,8 @@ PASSO 1 — métricas por anúncio de HOJE e de ONTEM
 Para cada dia D em [HOJE, ONTEM]:
 - get_meta_ad_objects(dashboardId, level="ad", dateRange from D T00:00:00-03:00 to D T23:59:59-03:00). Salve em arquivo.
 - python3 -I carga.py ARQUIVO anuncios  → PAYLOAD
-- execute_sql: delete from public.metricas_dia where data = 'D'; select public.ingerir_anuncios('D', null, null, $j$PAYLOAD$j$::jsonb);
-- Anote o untrackedCount da resposta de HOJE (vendas sem rastreio).
+- execute_sql: select public.substituir_anuncios('D', null, null, $j$PAYLOAD$j$::jsonb);
+- Anote o untrackedCount da resposta de HOJE e o de ONTEM (vendas sem rastreio).
 
 PASSO 2 — estado de campanhas, conjuntos e anúncios (gera os marcos automáticos)
 - get_meta_ad_objects level="campaign" e depois level="adset", ambos com dateRange dos últimos 7 dias (HOJE-6 até HOJE) e adObjectStatuses ["ACTIVE","PAUSED"]. Salve cada um.
@@ -34,7 +34,7 @@ PASSO 3 — resumo de pagamentos do dia
 PASSO 4 — janela de 30 dias (só uma vez por dia)
 - execute_sql: select coalesce((select (atualizado_em at time zone 'America/Sao_Paulo')::date from public.resumo where chave = '30d') < 'HOJE'::date, true) as precisa;
 - Se precisa = true: DE = HOJE-29, ATE = HOJE.
-  a) get_meta_ad_objects level="ad" com dateRange DE 00:00 até ATE 23:59:59 (-03:00). Salve. carga.py anuncios → PAYLOAD; execute_sql: delete from public.metricas_periodo where janela = '30d'; select public.ingerir_anuncios('30d','DE','ATE',$j$PAYLOAD$j$::jsonb);
+  a) get_meta_ad_objects level="ad" com dateRange DE 00:00 até ATE 23:59:59 (-03:00). Salve. carga.py anuncios → PAYLOAD; execute_sql: select public.substituir_anuncios('30d','DE','ATE',$j$PAYLOAD$j$::jsonb);
   b) get_dashboard_summary com o mesmo dateRange. carga.py resumo UNTRACKED_DA_CHAMADA_a → PAYLOAD; select public.ingerir_resumo('30d','DE','ATE',$j$PAYLOAD$j$::jsonb);
 
 PASSO 5 — completar o histórico diário (no máximo 2 dias por execução)
