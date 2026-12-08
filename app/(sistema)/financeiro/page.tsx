@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { useAuth } from '@/components/Auth';
 import { BarrasH } from '@/components/Graficos';
 import { Kpi } from '@/components/Pecas';
+import { MetaMes } from '@/components/MetaMes';
 import { useToast } from '@/components/ui';
 import { useBase } from '@/lib/dados';
 import { apagarDe, diasNoMes, fixoNoMes, gravar, mesAtual, mesesAntes, nomeMes, useFinanceiro } from '@/lib/financeiro';
@@ -93,6 +94,8 @@ export default function Resultado() {
         <Kpi rotulo="Dias de lucro para pagar os fixos" valor={diasParaFixos != null ? diasParaFixos.toFixed(1).replace('.', ',') : '—'}
           detalhe={diasParaFixos != null ? `de ${diasNoMes(mes)} dias do mês` : 'precisa de lucro no tráfego'} />
       </div>
+
+      <div style={{ marginBottom: 14 }}><MetaMes mes={mes} fin={fin} /></div>
 
       <div className="grade g21">
         <div className="card">

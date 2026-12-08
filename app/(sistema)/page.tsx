@@ -6,6 +6,7 @@ import { agrupar, ativo, codigoCriativo, indicadores, selo, somar } from '@/lib/
 import { brl, brl0, diasEntre, fd, fdc, fdh, hojeSP, hora, int, pct, somaDias, x2 } from '@/lib/format';
 import { BarrasH, Colunas, LinhaTempo } from '@/components/Graficos';
 import { Cobertura, Kpi, SeletorPeriodo, SeloChip } from '@/components/Pecas';
+import { MetaMes } from '@/components/MetaMes';
 import { TIPOS_MARCO } from '@/lib/types';
 
 export default function VisaoGeral() {
@@ -103,6 +104,8 @@ export default function VisaoGeral() {
           })}
         </div>
       </div>
+
+      <div style={{ marginBottom: 14 }}><MetaMes /></div>
 
       <div className="grade g21" style={{ marginBottom: 14 }}>
         <GraficoEvolucao p={p} de={per.de} />

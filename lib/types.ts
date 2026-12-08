@@ -136,6 +136,7 @@ export type ItemEsteira = {
   codigo: string;
   titulo: string | null;
   projeto_id?: string | null;
+  resultado?: any | null;
   angulo: string | null;
   formato: string | null;
   gancho: string | null;

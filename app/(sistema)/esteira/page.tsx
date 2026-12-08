@@ -7,7 +7,8 @@ import { useAuth } from '@/components/Auth';
 import { Modal, useToast } from '@/components/ui';
 import { Kpi, SeloChip } from '@/components/Pecas';
 import { sb } from '@/lib/supabase';
-import { codigoCriativo, gargalo, indicadores, selo, somar } from '@/lib/metricas';
+import { codigoCriativo } from '@/lib/metricas';
+import { fotoResultado, sugestaoVeredito, useDesempenho } from '@/lib/esteira';
 import { brl, brl0, fd, fdh, int, pct, relativo, x2 } from '@/lib/format';
 import { VEREDITOS, type ItemEsteira, type Veredito } from '@/lib/types';
 
@@ -15,24 +16,6 @@ const ANGULOS = ['Dor / problema', 'Transformação / resultado', 'Prova / depoi
 const FORMATOS = ['UGC', 'Vídeo falado', 'Demonstração do app', 'Antes e depois', 'Carrossel', 'Imagem estática', 'Animação', 'VSL curto'];
 const DIA = 86400000;
 const dias = (de: string, ate?: string | null) => Math.max(0, Math.floor(((ate ? new Date(ate).getTime() : Date.now()) - new Date(de).getTime()) / DIA));
-
-/** Desempenho do criativo desde que entrou em teste (histórico diário da Utmify). */
-function useDesempenho() {
-  const base = useBase();
-  return useMemo(() => {
-    const fronts = base.config.produtos_front;
-    const nome = (id: string) => base.objetos.get(id)?.nome ?? id;
-    return (e: ItemEsteira) => {
-      if (!e.em_teste_em) return null;
-      const desde = new Date(e.em_teste_em).toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
-      const ate = e.concluido_em ? new Date(e.concluido_em).toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }) : '9999';
-      const ls = base.diario.filter((l) => l.data! >= desde && l.data! <= ate && codigoCriativo(nome(l.objeto_id)) === e.codigo);
-      if (!ls.length) return { temDado: false as const };
-      const ind = indicadores(somar(ls, fronts));
-      return { temDado: true as const, ind, sl: selo(ind, base.ref.eq, base.config), gar: gargalo(ind, base.ref.ind), dias: new Set(ls.map((l) => l.data)).size };
-    };
-  }, [base.diario, base.objetos, base.config, base.ref]);
-}
 
 export default function Esteira() {
   const base = useBase();
@@ -106,6 +89,9 @@ export default function Esteira() {
                   <div style={{ width: `${Math.min(100, (d.ind.invest / minimo) * 100)}%` }} />
                 </div>
                 <div className="linha"><SeloChip selo={d.sl.selo} motivo={d.sl.motivo} />{d.gar && <span>perde em: {d.gar.rotulo.split(' (')[0]}</span>}</div>
+                {sugestaoVeredito(d)?.pronto && (
+                  <div className="pronto-veredito">✔ Pronto para veredito: sugestão <b>{VEREDITOS[sugestaoVeredito(d)!.veredito].rotulo}</b></div>
+                )}
               </>
             )}
           </>
@@ -130,7 +116,7 @@ export default function Esteira() {
       <div className="kpis">
         <Kpi rotulo="Aguardando teste" valor={int(novos.length)} detalhe={ind.maisAntigo != null ? `mais antigo há ${ind.maisAntigo} dia(s)` : 'nenhum parado'} classe={ind.maisAntigo != null && ind.maisAntigo >= 3 ? 'destaque' : ''} />
         <Kpi rotulo="Da criação ao teste" valor={ind.lead != null ? `${x2(ind.lead)} dias` : '—'} detalhe="média dos últimos 60 dias" titulo="Tempo entre registrar o criativo e ele entrar em teste" />
-        <Kpi rotulo="Em teste agora" valor={int(teste.length)} />
+        <Kpi rotulo="Em teste agora" valor={int(teste.length)} detalhe={(() => { const n = teste.filter((e) => sugestaoVeredito(desempenho(e))?.pronto).length; return n ? `${n} pronto(s) para veredito` : 'nenhum pronto para veredito'; })()} />
         <Kpi rotulo="Taxa de acerto" valor={pct(ind.acerto, 0)} detalhe={`${ind.acertos} de ${ind.concluidos} concluídos · mercado: 5–15%`} titulo="Vencedores + na meta ÷ testes concluídos" />
         <Kpi rotulo="Criativos novos por semana" valor={ind.porSemana.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} detalhe="últimas 4 semanas · referência: renovar a cada 7–14 dias" />
       </div>
@@ -283,6 +269,11 @@ function Ficha({ item: e, admin, uid, onFechar }: { item: ItemEsteira; admin: bo
   const [feedback, setFeedback] = useState('');
   const [coment, setComent] = useState('');
   const [ocupado, setOcupado] = useState(false);
+  const sug = e.etapa === 'em_teste' ? sugestaoVeredito(d) : null;
+  useEffect(() => {
+    if (sug?.pronto && !e.veredito) setVer(sug.veredito);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [e.id, sug?.pronto, sug?.veredito]);
   useEffect(() => {
     setF({ titulo: e.titulo ?? '', angulo: e.angulo ?? '', formato: e.formato ?? '', gancho: e.gancho ?? '', link: e.link ?? '', produto: e.produto ?? '', observacao: e.observacao ?? '' });
     setOnde(e.teste_onde ?? '');
@@ -328,6 +319,15 @@ function Ficha({ item: e, admin, uid, onFechar }: { item: ItemEsteira; admin: bo
             <button className="b-azul" disabled={ocupado} onClick={() => atualizar({ etapa: 'em_teste', teste_onde: onde.trim() || null }, `${e.codigo} marcado como em teste.`)}>Entrou em teste</button>
           </div>
         )}
+        {e.etapa === 'em_teste' && sug && (
+          <div className={`sugestao ${sug.pronto ? 'pronta' : ''}`}>
+            {sug.pronto ? (
+              <>Sugestão do sistema: <b>{VEREDITOS[sug.veredito].rotulo}</b> — {sug.motivo}. {admin ? 'Confira e conclua abaixo.' : 'A gestão de tráfego confirma o veredito.'}</>
+            ) : (
+              <>Ainda cedo para julgar: {sug.motivo}.</>
+            )}
+          </div>
+        )}
         {admin && e.etapa === 'em_teste' && (
           <div className="acoes">
             <label className="campo" style={{ maxWidth: 180 }}>Veredito
@@ -336,7 +336,7 @@ function Ficha({ item: e, admin, uid, onFechar }: { item: ItemEsteira; admin: bo
               </select>
             </label>
             <label className="campo">Feedback para quem criou<input value={feedback} onChange={(x) => setFeedback(x.target.value)} maxLength={500} placeholder="Ex.: gancho forte, corpo longo — testar versão de 30s" /></label>
-            <button className="b-azul" disabled={ocupado} onClick={() => atualizar({ etapa: 'concluido', veredito: ver, feedback: feedback.trim() || null }, 'Teste concluído.')}>Concluir teste</button>
+            <button className="b-azul" disabled={ocupado} onClick={() => atualizar({ etapa: 'concluido', veredito: ver, feedback: feedback.trim() || null, resultado: { ...fotoResultado(d as any), sugerido: sug?.pronto ? sug.veredito : null } } as any, 'Teste concluído.')}>Concluir teste</button>
             <button className="b-lin" disabled={ocupado} onClick={() => atualizar({ etapa: 'novo' }, 'Voltou para aguardando teste.')}>Voltar para aguardando</button>
           </div>
         )}

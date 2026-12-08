@@ -1,0 +1,212 @@
+'use client';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { BarrasH } from '@/components/Graficos';
+import { Kpi } from '@/components/Pecas';
+import { useToast } from '@/components/ui';
+import { useBase } from '@/lib/dados';
+import { nomeCanal } from '@/lib/acessos';
+import { sb } from '@/lib/supabase';
+import { brl, fdh, hojeSP, int, pct, relativo, somaDias } from '@/lib/format';
+
+type Pedido = { order_id: string; status: string | null; metodo: string | null; produto: string | null; nome: string | null; email: string | null; telefone: string | null; valor: number | null; parcelas: number | null; motivo_recusa: string | null; utm_content: string | null; criado_em: string | null; aprovado_em: string | null };
+type Evento = { id: string; order_id: string | null; tipo: string; email: string | null; nome: string | null; telefone: string | null; produto: string | null; recebido_em: string };
+type Contato = { id: string; email: string; resultado: 'contatado' | 'recuperado' | 'sem_resposta' | 'nao_quer'; nota: string | null; por_nome: string | null; em: string };
+const ROT_CONTATO: Record<Contato['resultado'], string> = { contatado: 'Contatado', recuperado: 'Recuperado', sem_resposta: 'Sem resposta', nao_quer: 'Não quer' };
+type Per = 'hoje' | '7d' | '30d';
+
+const diaSP = (iso: string) => new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+const whats = (tel: string | null, nome: string | null, produto: string | null) => {
+  if (!tel) return null;
+  let d = tel.replace(/\D/g, '');
+  if (d.length === 10 || d.length === 11) d = '55' + d;
+  const primeiro = (nome ?? '').trim().split(/\s+/)[0] || '';
+  const msg = `Oi${primeiro ? ', ' + primeiro : ''}! Tudo bem? Vi que sua compra${produto ? ' do ' + produto : ''} não foi concluída. Posso te ajudar a finalizar?`;
+  return `https://wa.me/${d}?text=${encodeURIComponent(msg)}`;
+};
+
+export default function Recuperacao() {
+  const base = useBase();
+  const toast = useToast();
+  const [per, setPer] = useState<Per>('7d');
+  const [pedidos, setPedidos] = useState<Pedido[]>([]);
+  const [carrinhos, setCarrinhos] = useState<Evento[]>([]);
+  const [contatos, setContatos] = useState<Contato[]>([]);
+  const [carregando, setCarregando] = useState(true);
+  const [configurado, setConfigurado] = useState<boolean | null>(null);
+  const [esconder, setEsconder] = useState(true);
+
+  const carregar = useCallback(async () => {
+    const c = sb();
+    const desde = new Date(Date.now() - 31 * 864e5).toISOString();
+    const [p, e, k] = await Promise.all([
+      c.from('kiwify_pedidos').select('*').gte('criado_em', desde).order('criado_em', { ascending: false }).limit(5000),
+      c.from('kiwify_eventos').select('id,order_id,tipo,email,nome,telefone,produto,recebido_em').eq('tipo', 'carrinho_abandonado').gte('recebido_em', desde).limit(3000),
+      c.from('kiwify_contatos').select('*').gte('em', new Date(Date.now() - 60 * 864e5).toISOString()).order('em', { ascending: false }),
+    ]);
+    setPedidos(((p.data ?? []) as any[]).map((x) => ({ ...x, valor: x.valor == null ? null : +x.valor })));
+    setCarrinhos((e.data ?? []) as Evento[]);
+    setContatos((k.data ?? []) as Contato[]);
+    setCarregando(false);
+  }, []);
+  useEffect(() => {
+    carregar();
+    fetch('/api/kiwify').then((r) => r.json()).then((j) => setConfigurado(!!j.configurado)).catch(() => setConfigurado(null));
+    const c = sb();
+    let t: any;
+    const ag = () => { clearTimeout(t); t = setTimeout(carregar, 800); };
+    const ch = c.channel(nomeCanal('kiwify'))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'kiwify_pedidos' }, ag)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'kiwify_contatos' }, ag)
+      .subscribe();
+    return () => { clearTimeout(t); c.removeChannel(ch); };
+  }, [carregar]);
+
+  const projDoProduto = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const p of base.projetos) for (const nome of p.produtos) m.set(nome, p.id);
+    return (produto: string | null) => (produto ? m.get(produto) ?? null : null);
+  }, [base.projetos]);
+
+  const a = useMemo(() => {
+    const de = per === 'hoje' ? hojeSP() : somaDias(hojeSP(), per === '7d' ? -6 : -29);
+    const doProj = (produto: string | null) => !base.projeto || projDoProduto(produto) === base.projeto.id;
+    const P = pedidos.filter((x) => x.criado_em && diaSP(x.criado_em) >= de && doProj(x.produto));
+    const C = carrinhos.filter((x) => diaSP(x.recebido_em) >= de && doProj(x.produto));
+    const pagos = P.filter((x) => x.status === 'paid' || x.status === 'refunded' || x.status === 'chargedback');
+    const cartao = P.filter((x) => x.metodo === 'credit_card');
+    const recus = cartao.filter((x) => x.status === 'refused');
+    const pix = P.filter((x) => x.metodo === 'pix');
+    const pixPago = pix.filter((x) => x.status === 'paid' || x.status === 'refunded' || x.status === 'chargedback');
+    const motivos = new Map<string, number>();
+    for (const x of recus) motivos.set(x.motivo_recusa || '(sem motivo informado)', (motivos.get(x.motivo_recusa || '(sem motivo informado)') ?? 0) + 1);
+
+    // por cliente: tentativas e se acabou comprando
+    const compradoPor = new Map<string, Set<string>>(); // email -> produtos pagos (30 dias inteiros, para não cobrar quem já comprou)
+    for (const x of pedidos) if (x.email && (x.status === 'paid' || x.status === 'refunded' || x.status === 'chargedback')) {
+      compradoPor.set(x.email, (compradoPor.get(x.email) ?? new Set()).add(x.produto ?? ''));
+    }
+    const recusaPorCliente = new Map<string, Pedido[]>();
+    for (const x of recus) if (x.email) recusaPorCliente.set(x.email, [...(recusaPorCliente.get(x.email) ?? []), x]);
+    const clientesRecusa = [...recusaPorCliente.entries()];
+    const recuperouSozinho = clientesRecusa.filter(([em, ls]) => ls.some((l) => compradoPor.get(em)?.has(l.produto ?? ''))).length;
+    const multi = clientesRecusa.filter(([, ls]) => ls.length >= 2).length;
+
+    // lista para recuperar (um por cliente + produto)
+    const ultimoContato = new Map<string, Contato>();
+    for (const k of contatos) if (!ultimoContato.has(k.email)) ultimoContato.set(k.email, k);
+    const agora = Date.now();
+    type Item = { chave: string; email: string; nome: string | null; telefone: string | null; produto: string | null; motivo: string; valor: number | null; tentativas: number; quando: string; contato: Contato | null };
+    const itens = new Map<string, Item>();
+    const por = (email: string, produto: string | null, x: Omit<Item, 'chave' | 'tentativas' | 'contato'>) => {
+      if (compradoPor.get(email)?.has(produto ?? '')) return;
+      const ch = email + '|' + (produto ?? '');
+      const cur = itens.get(ch);
+      if (cur) {
+        cur.tentativas++;
+        if (x.quando > cur.quando) Object.assign(cur, { ...x, tentativas: cur.tentativas, chave: ch, contato: cur.contato });
+        cur.telefone = cur.telefone ?? x.telefone;
+        cur.nome = cur.nome ?? x.nome;
+      } else itens.set(ch, { ...x, chave: ch, tentativas: 1, contato: ultimoContato.get(email) ?? null });
+    };
+    for (const x of recus) if (x.email) por(x.email, x.produto, { email: x.email, nome: x.nome, telefone: x.telefone, produto: x.produto, motivo: `Cartão recusado${x.motivo_recusa ? ': ' + x.motivo_recusa : ''}`, valor: x.valor, quando: x.criado_em! });
+    for (const x of pix) if (x.email && x.status === 'waiting_payment' && agora - new Date(x.criado_em!).getTime() > 30 * 60000)
+      por(x.email, x.produto, { email: x.email, nome: x.nome, telefone: x.telefone, produto: x.produto, motivo: 'Pix gerado e não pago', valor: x.valor, quando: x.criado_em! });
+    for (const x of C) if (x.email) por(x.email, x.produto, { email: x.email, nome: x.nome, telefone: x.telefone, produto: x.produto, motivo: 'Carrinho abandonado', valor: null, quando: x.recebido_em });
+    const lista = [...itens.values()].sort((x, y) => y.quando.localeCompare(x.quando));
+    return {
+      total: P.length, pagos: pagos.length, cartao: cartao.length, recus: recus.length, pix: pix.length, pixPago: pixPago.length,
+      motivos: [...motivos.entries()].sort((x, y) => y[1] - x[1]),
+      clientesRecusa: clientesRecusa.length, recuperouSozinho, multi, carrinhos: C.length, lista,
+      valorAberto: lista.reduce((s, i) => s + (i.valor ?? 0), 0),
+    };
+  }, [pedidos, carrinhos, contatos, per, base.projeto, projDoProduto]);
+
+  const registrar = async (email: string, resultado: Contato['resultado']) => {
+    const { error } = await sb().from('kiwify_contatos').insert({ email, resultado });
+    if (error) toast(error.message, 'erro');
+    else { toast(`Marcado: ${ROT_CONTATO[resultado]}.`); carregar(); }
+  };
+
+  const semDados = !carregando && pedidos.length === 0 && carrinhos.length === 0;
+  const lista = esconder ? a.lista.filter((i) => !i.contato || i.contato.resultado === 'sem_resposta') : a.lista;
+
+  return (
+    <>
+      <div className="cab-pagina">
+        <div>
+          <h1 className="h-pagina">Recuperação de vendas</h1>
+          <p className="sub-pagina">Direto da Kiwify, em tempo real: cartões recusados e o motivo, Pix gerados e não pagos, carrinhos abandonados e quem tentou mais de uma vez. Quem compra depois sai da lista sozinho.</p>
+        </div>
+        <div className="seg">
+          {(['hoje', '7d', '30d'] as Per[]).map((k) => (
+            <button key={k} className={per === k ? 'on' : ''} onClick={() => setPer(k)}>{k === 'hoje' ? 'Hoje' : k === '7d' ? '7 dias' : '30 dias'}</button>
+          ))}
+        </div>
+      </div>
+
+      {semDados && (
+        <div className="card" style={{ marginBottom: 14 }}>
+          <div className="card-cab"><h2>Ligar a Kiwify</h2><span className={`chip ${configurado ? 'ok' : 'atencao'}`}>{configurado ? 'Vercel pronta, aguardando a primeira venda' : 'falta configurar'}</span></div>
+          <ol className="passos">
+            <li>Na Kiwify, em <b>Apps → Webhooks</b>, crie um webhook com a URL <code>https://centrodeoperacaofdl.vercel.app/api/kiwify</code>, todos os produtos e todos os eventos (compra aprovada, recusada, Pix gerado, boleto gerado, reembolso, chargeback e carrinho abandonado).</li>
+            <li>Copie o <b>token</b> que a Kiwify mostra para esse webhook.</li>
+            <li>Na Vercel, em Settings → Environment Variables, crie <code>KIWIFY_WEBHOOK_TOKEN</code> com esse token. Confira se <code>SUPABASE_SERVICE_ROLE_KEY</code> também está lá (é a mesma chave usada na tela de Acessos).</li>
+            <li>Faça um novo deploy (Deployments → Redeploy). A partir daí, cada venda ou tentativa aparece aqui na hora.</li>
+          </ol>
+          <p className="mut pequeno" style={{ marginBottom: 0 }}>A assinatura de cada envio é conferida com o token; o que não vier da Kiwify é recusado.</p>
+        </div>
+      )}
+
+      <div className="kpis">
+        <Kpi rotulo="Pedidos na Kiwify" valor={int(a.total)} detalhe={`${int(a.pagos)} aprovados (${a.total ? pct(a.pagos / a.total, 0) : '—'})`} />
+        <Kpi rotulo="Cartão recusado" valor={a.cartao ? pct(a.recus / a.cartao, 0) : '—'} detalhe={`${int(a.recus)} de ${int(a.cartao)} tentativas no cartão`} />
+        <Kpi rotulo="Pix pago" valor={a.pix ? pct(a.pixPago / a.pix, 0) : '—'} detalhe={`${int(a.pixPago)} de ${int(a.pix)} Pix gerados`} />
+        <Kpi rotulo="Recusou e comprou depois" valor={a.clientesRecusa ? pct(a.recuperouSozinho / a.clientesRecusa, 0) : '—'} detalhe={`${int(a.recuperouSozinho)} de ${int(a.clientesRecusa)} clientes · ${int(a.multi)} tentaram 2+ vezes`} />
+        <Kpi rotulo="Para recuperar" classe="destaque" valor={int(a.lista.length)} detalhe={`${brl(a.valorAberto)} em pedidos não pagos · ${int(a.carrinhos)} carrinhos`} />
+      </div>
+
+      <div className="grade g21">
+        <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
+          <div className="card-cab" style={{ padding: '14px 16px 0' }}>
+            <h2>Lista de recuperação</h2>
+            <label className="check"><input type="checkbox" checked={esconder} onChange={(e) => setEsconder(e.target.checked)} /> esconder quem já foi contatado</label>
+          </div>
+          <table className="tabela">
+            <thead><tr><th>Cliente</th><th>O que aconteceu</th><th className="num">Valor</th><th>Quando</th><th>Contato</th><th /></tr></thead>
+            <tbody>
+              {lista.map((i) => {
+                const w = whats(i.telefone, i.nome, i.produto);
+                return (
+                  <tr key={i.chave}>
+                    <td><b>{i.nome ?? '—'}</b><div className="mut pequeno">{i.email}</div></td>
+                    <td>{i.motivo}<div className="mut pequeno">{i.produto}{i.tentativas > 1 ? ` · ${i.tentativas} tentativas` : ''}</div></td>
+                    <td className="num">{i.valor != null ? brl(i.valor) : '—'}</td>
+                    <td title={fdh(i.quando)}>{relativo(i.quando)}</td>
+                    <td>{i.contato ? <span className="chip">{ROT_CONTATO[i.contato.resultado]} · {i.contato.por_nome} {relativo(i.contato.em)}</span> : <span className="mut">—</span>}</td>
+                    <td>
+                      <div className="acoes-linha" style={{ flexWrap: 'nowrap' }}>
+                        {w && <a className="b-azul mini botao" href={w} target="_blank" rel="noreferrer" onClick={() => !i.contato && registrar(i.email, 'contatado')}>WhatsApp</a>}
+                        <select value="" style={{ width: 'auto' }} onChange={(e) => e.target.value && registrar(i.email, e.target.value as Contato['resultado'])}>
+                          <option value="">marcar…</option>
+                          {(Object.keys(ROT_CONTATO) as Contato['resultado'][]).map((k) => <option key={k} value={k}>{ROT_CONTATO[k]}</option>)}
+                        </select>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+              {!lista.length && <tr><td colSpan={6} className="mut">{carregando ? 'Carregando…' : 'Ninguém para recuperar neste período.'}</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <div className="card">
+          <div className="card-cab"><h2>Motivos de recusa do cartão</h2><span className="mut pequeno">{int(a.recus)} recusas</span></div>
+          {a.motivos.length ? <BarrasH itens={a.motivos.map(([rotulo, valor]) => ({ rotulo, valor }))} fmt={(v) => int(v)} /> : <p className="mut pequeno">Nenhuma recusa no período.</p>}
+          <p className="mut pequeno">
+            Dica: recusa por saldo ou limite costuma se resolver oferecendo Pix; recusa por suspeita de fraude ou dados incorretos pede revisão dos dados com o cliente.
+          </p>
+        </div>
+      </div>
+    </>
+  );
+}

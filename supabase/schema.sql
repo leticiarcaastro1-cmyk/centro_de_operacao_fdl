@@ -553,3 +553,6 @@ alter table public.config add constraint config_ref_modo_check check (ref_modo i
 -- Funções: avisar, ids_admins, gerar_recorrentes (rotinas + avisos de prazo) e os gatilhos de aviso
 -- (tarefa atribuída, mudança de etapa, comentário/menção, esteira, recado).
 -- =====================================================================
+-- Migrations "seis_melhorias" e "aviso_manha_nomes": esteira.resultado, licoes, metas_mes,
+-- kiwify_eventos / kiwify_pedidos / kiwify_contatos + kiwify_receber (webhook), avisos_diarios + aviso_manha
+-- (resumo da manhã no sino, disparado por gerar_recorrentes).

@@ -67,6 +67,8 @@ type Base = {
   /** Projeto de uma campanha / objeto / linha (null quando não dá para saber). */
   projetoDe: (o: { campanha_id?: string | null; conta_id?: string | null; id?: string; nivel?: string } | null | undefined) => string | null;
   pessoas: Pessoa[];
+  /** Dados sem o filtro de projeto (para comparar projetos lado a lado). */
+  bruto: { diario: Linha[]; janela30: { linhas: Linha[]; de: string; ate: string } | null; resumos: Map<string, Resumo>; esteira: ItemEsteira[]; objetos: Map<string, Objeto> };
   /**
    * ref.soma/ind = "métricas boas" de comparação (período bom escolhido ou dias que bateram a meta de ROI);
    * ref.eq = ponto de empate calculado com as taxas reais dos últimos 30 dias; ref.meta = ROI meta e CPA que o entrega.
@@ -78,7 +80,7 @@ const Ctx = createContext<Base | null>(null);
 
 export function BaseProvider({ children }: { children: React.ReactNode }) {
   const [versao, setVersao] = useState(0);
-  const [st, setSt] = useState<Omit<Base, 'recarregar' | 'ref' | 'projeto' | 'escolherProjeto' | 'projetoDe'> & { ref?: Base['ref'] }>({
+  const [st, setSt] = useState<Omit<Base, 'recarregar' | 'ref' | 'projeto' | 'escolherProjeto' | 'projetoDe' | 'bruto'> & { ref?: Base['ref'] }>({
     carregando: true, erro: null, config: CONFIG_PADRAO, objetos: new Map(), diario: [], janela30: null,
     marcos: [], etiquetas: new Map(), resumos: new Map(), sync: [], diasComDado: new Set(),
     esteira: [], eventosEsteira: [], esteiraVistoEm: null, projetos: [], pessoas: [],
@@ -263,8 +265,12 @@ export function BaseProvider({ children }: { children: React.ReactNode }) {
   }, [vis.janela30, vis.diario, vis.diasComDado, vis.config, projeto]);
 
   const valor = useMemo(
-    () => ({ ...vis, ref, projeto, escolherProjeto, projetoDe, recarregar: () => setVersao((v) => v + 1) }) as Base,
-    [vis, ref, projeto, escolherProjeto, projetoDe],
+    () =>
+      ({
+        ...vis, ref, projeto, escolherProjeto, projetoDe, recarregar: () => setVersao((v) => v + 1),
+        bruto: { diario: st.diario, janela30: st.janela30, resumos: st.resumos, esteira: st.esteira, objetos: st.objetos },
+      }) as Base,
+    [vis, ref, projeto, escolherProjeto, projetoDe, st],
   );
   return <Ctx.Provider value={valor}>{children}</Ctx.Provider>;
 }

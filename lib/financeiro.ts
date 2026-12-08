@@ -5,6 +5,8 @@ import { nomeCanal } from './acessos';
 import { hojeSP } from './format';
 import type { FixoPago, GastoFixo, GastoVariavel, Socio } from './types';
 
+export type MetaMes = { id: string; mes: string; projeto_id: string | null; faturamento: number | null; lucro: number | null; atualizado_por_nome: string | null; atualizado_em: string };
+
 export const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 /** '2026-12' → 'dezembro de 2026' */
 export const nomeMes = (m: string) => `${MESES[+m.slice(5, 7) - 1]} de ${m.slice(0, 4)}`;
@@ -30,21 +32,24 @@ export function useFinanceiro() {
   const [pagos, setPagos] = useState<FixoPago[]>([]);
   const [socios, setSocios] = useState<Socio[]>([]);
   const [categorias, setCategorias] = useState<{ nome: string; tipo: string }[]>([]);
+  const [metas, setMetas] = useState<MetaMes[]>([]);
   const carregar = useCallback(async () => {
     const c = sb();
     const desde = `${mesesAntes(mesAtual(), 13)}-01`;
-    const [f, v, p, s, cat] = await Promise.all([
+    const [f, v, p, s, cat, mt] = await Promise.all([
       c.from('gastos_fixos').select('*').order('valor', { ascending: false }),
       c.from('gastos_variaveis').select('*').gte('data', desde).order('data', { ascending: false }),
       c.from('gastos_fixos_pagos').select('*').gte('mes', desde),
       c.from('socios').select('*').order('ordem'),
       c.from('fin_categorias').select('*').order('ordem'),
+      c.from('metas_mes').select('*').gte('mes', desde),
     ]);
     setFixos(((f.data ?? []) as any[]).map((x) => ({ ...x, valor: +x.valor })));
     setVariaveis(((v.data ?? []) as any[]).map((x) => ({ ...x, valor: +x.valor })));
     setPagos(((p.data ?? []) as any[]).map((x) => ({ ...x, valor: x.valor == null ? null : +x.valor })));
     setSocios(((s.data ?? []) as any[]).map((x) => ({ ...x, pct: +x.pct })));
     setCategorias((cat.data ?? []) as any[]);
+    setMetas(((mt.data ?? []) as any[]).map((x) => ({ ...x, faturamento: x.faturamento == null ? null : +x.faturamento, lucro: x.lucro == null ? null : +x.lucro })));
     setCarregando(false);
   }, []);
   useEffect(() => {
@@ -57,10 +62,11 @@ export function useFinanceiro() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'gastos_fixos' }, ag)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'gastos_variaveis' }, ag)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'gastos_fixos_pagos' }, ag)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'metas_mes' }, ag)
       .subscribe();
     return () => { clearTimeout(t); c.removeChannel(ch); };
   }, [carregar]);
-  return useMemo(() => ({ carregando, fixos, variaveis, pagos, socios, categorias, recarregar: carregar }), [carregando, fixos, variaveis, pagos, socios, categorias, carregar]);
+  return useMemo(() => ({ carregando, fixos, variaveis, pagos, socios, categorias, metas, recarregar: carregar }), [carregando, fixos, variaveis, pagos, socios, categorias, metas, carregar]);
 }
 
 /** Grava e devolve erro legível. */
@@ -74,4 +80,12 @@ export async function apagarDe(tabela: string, filtro: Record<string, string>) {
   for (const [k, v] of Object.entries(filtro)) q = q.eq(k, v);
   const { error } = await q;
   if (error) throw new Error(error.message);
+}
+
+/** Gastos fixos e variáveis que entram no resultado do mês (no projeto: só os do projeto). */
+export function custosDoMes(fixos: GastoFixo[], variaveis: GastoVariavel[], mes: string, projetoId: string | null) {
+  const doProj = (pid: string | null) => (projetoId ? pid === projetoId : true);
+  const f = fixos.filter((g) => fixoNoMes(g, mes) && doProj(g.projeto_id));
+  const v = variaveis.filter((g) => g.data.startsWith(mes) && doProj(g.projeto_id));
+  return { fixos: f, variaveis: v, totFixo: f.reduce((s, g) => s + g.valor, 0), totVar: v.reduce((s, g) => s + g.valor, 0) };
 }

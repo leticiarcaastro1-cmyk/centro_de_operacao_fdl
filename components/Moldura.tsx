@@ -94,7 +94,7 @@ function Sino() {
     return () => document.removeEventListener('mousedown', f);
   }, []);
   const outros = pessoas.filter((p) => p.id !== uid);
-  const ICONE: Record<string, string> = { recado: '✉', tarefa: '☑', prazo: '⏰', mencao: '@', comentario: '💬', esteira: '🎬', aviso: '•' };
+  const ICONE: Record<string, string> = { recado: '✉', tarefa: '☑', prazo: '⏰', mencao: '@', comentario: '💬', esteira: '🎬', manha: '☀', aviso: '•' };
 
   return (
     <div className="sino" ref={ref}>
@@ -223,6 +223,8 @@ export function Moldura({ children }: { children: React.ReactNode }) {
         { href: '/sinais', rotulo: 'Sinais do dia', badge: b(criticos, 'verm', 'Itens para agir agora') },
         { href: '/campanhas', rotulo: 'Campanhas' },
         { href: '/marcos', rotulo: 'Marcos' },
+        { href: '/comparativo', rotulo: 'FDL × Letrix' },
+        { href: '/recuperacao', rotulo: 'Recuperação de vendas' },
       ],
     },
     {
@@ -230,6 +232,7 @@ export function Moldura({ children }: { children: React.ReactNode }) {
       itens: [
         { href: '/criativos', rotulo: 'Desempenho', ativoEm: ['/criativo'] },
         { href: '/esteira', rotulo: 'Esteira', badge: novidades > 0 ? b(novidades, '', 'Novidades desde sua última visita') : admin ? b(aguardando, 'cinza', 'Aguardando teste') : null },
+        { href: '/aprendizados', rotulo: 'Biblioteca de aprendizados' },
       ],
     },
     {
