@@ -45,8 +45,8 @@ export default function Login() {
         }}
       >
         <div className="login-marca">
-          <span>Tráfego · Direct Response</span>
-          <h1>Centro de Operação FDL</h1>
+          <span>Fórmula da Leitura · Letrix</span>
+          <h1>Central de Operações Millenium</h1>
         </div>
         <label className="campo">
           E-mail

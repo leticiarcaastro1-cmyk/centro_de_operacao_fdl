@@ -544,3 +544,12 @@ alter table public.config add constraint config_ref_modo_check check (ref_modo i
 -- (histórico, etiquetas e marco "entrou em teste"), esteira_detectar (anúncio novo
 -- com o código do criativo → "em teste") e coluna perfis.esteira_visto_em.
 -- =====================================================================
+
+-- =====================================================================
+-- Projetos, financeiro, tarefas e notificações: migration "projetos_financeiro_tarefas"
+-- (aplicada pelo Supabase; o texto completo fica em supabase_migrations.schema_migrations).
+-- Tabelas: projetos, notificacoes, fin_categorias, gastos_fixos, gastos_variaveis, gastos_fixos_pagos,
+-- socios, tarefas, tarefa_comentarios, tarefa_modelos; coluna esteira.projeto_id.
+-- Funções: avisar, ids_admins, gerar_recorrentes (rotinas + avisos de prazo) e os gatilhos de aviso
+-- (tarefa atribuída, mudança de etapa, comentário/menção, esteira, recado).
+-- =====================================================================

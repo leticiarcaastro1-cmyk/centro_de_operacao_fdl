@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { useBase } from '@/lib/dados';
 import { useAuth } from '@/components/Auth';
@@ -41,6 +42,9 @@ export default function Esteira() {
   const [verTodos, setVerTodos] = useState(false);
   const desempenho = useDesempenho();
   const uid = session?.user?.id;
+  const params = useSearchParams();
+  const cParam = params.get('c');
+  useEffect(() => { if (cParam) setAberto(cParam); }, [cParam]);
 
   // marca como visto (zera o aviso do menu)
   useEffect(() => {
@@ -229,7 +233,10 @@ function NovoCriativo({ aberto, onFechar }: { aberto: boolean; onFechar: () => v
   );
   const [f, setF] = useState<Record<string, string>>({});
   const [salvando, setSalvando] = useState(false);
-  useEffect(() => { if (aberto) setF({ codigo: sugestao, produto: 'Fórmula da Leitura' }); }, [aberto, sugestao]);
+  const projPadrao = base.projeto?.id ?? 'fdl';
+  useEffect(() => {
+    if (aberto) setF({ codigo: sugestao, projeto_id: projPadrao, produto: base.projetos.find((p) => p.id === projPadrao)?.nome ?? '' });
+  }, [aberto, sugestao, projPadrao, base.projetos]);
   const set = (k: string, v: string) => setF((x) => ({ ...x, [k]: v }));
   return (
     <Modal aberto={aberto} titulo="Registrar criativo novo" onFechar={onFechar} largura={640}>
@@ -240,7 +247,7 @@ function NovoCriativo({ aberto, onFechar }: { aberto: boolean; onFechar: () => v
         if (base.esteira.some((x) => x.codigo === codigo)) return toast(`O código ${codigo} já está na esteira.`, 'erro');
         setSalvando(true);
         const v = Object.fromEntries(['titulo', 'angulo', 'formato', 'gancho', 'link', 'produto', 'observacao'].map((k) => [k, (f[k] ?? '').trim() || null]));
-        const { error } = await sb().from('esteira').insert({ codigo, ...v });
+        const { error } = await sb().from('esteira').insert({ codigo, ...v, projeto_id: f.projeto_id || null });
         setSalvando(false);
         if (error) return toast(/duplicate|23505/.test(error.message) ? `O código ${codigo} já existe.` : error.message, 'erro');
         toast(`Criativo ${codigo} registrado. A gestão de tráfego já foi avisada.`);
@@ -249,6 +256,11 @@ function NovoCriativo({ aberto, onFechar }: { aberto: boolean; onFechar: () => v
         <label className="campo">Código do criativo
           <input value={f.codigo ?? ''} onChange={(e) => set('codigo', e.target.value)} required maxLength={40} style={{ fontSize: 18, fontWeight: 700, width: 160 }} />
           <span className="pequeno">Sugestão: próximo número livre. Use exatamente este código no começo do nome do anúncio no Meta (ex.: “{codigoCriativo(f.codigo || sugestao)} FDL”) — é assim que o sistema reconhece quando ele entra no ar.</span>
+        </label>
+        <label className="campo">Projeto
+          <select value={f.projeto_id ?? ''} onChange={(e) => setF((x) => ({ ...x, projeto_id: e.target.value, produto: base.projetos.find((p) => p.id === e.target.value)?.nome ?? x.produto }))} style={{ width: 240 }}>
+            {base.projetos.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
+          </select>
         </label>
         <CamposCriativo f={f} set={set} />
         <div className="rodape-modal">
@@ -340,6 +352,8 @@ function Ficha({ item: e, admin, uid, onFechar }: { item: ItemEsteira; admin: bo
         <div className="rodape-modal" style={{ justifyContent: 'space-between' }}>
           <span>
             <Link href={`/criativo/${encodeURIComponent(e.codigo)}`} className="pequeno">Abrir a ficha completa do criativo</Link>
+            {' · '}
+            <Link className="pequeno" href={`/tarefas?nova=1&area=Criativo&titulo=${encodeURIComponent(`Criativo ${e.codigo}: `)}&link=${encodeURIComponent(`/esteira?c=${e.id}`)}&projeto=${e.projeto_id ?? ''}`}>Criar tarefa ligada a este criativo</Link>
             {f.link && <> · <a href={f.link} target="_blank" rel="noreferrer" className="pequeno">abrir arquivo</a></>}
           </span>
           <span style={{ display: 'flex', gap: 8 }}>

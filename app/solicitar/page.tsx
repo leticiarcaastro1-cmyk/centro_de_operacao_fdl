@@ -19,7 +19,7 @@ export default function SolicitarAcesso() {
       {enviado ? (
         <div className="login-caixa">
           <div className="login-marca">
-            <span>Centro de Operação FDL</span>
+            <span>Central de Operações Millenium</span>
             <h1>Pedido enviado</h1>
           </div>
           <p style={{ margin: 0 }}>
@@ -52,7 +52,7 @@ export default function SolicitarAcesso() {
           }}
         >
           <div className="login-marca">
-            <span>Centro de Operação FDL · Tráfego</span>
+            <span>Central de Operações Millenium</span>
             <h1>Solicitar acesso</h1>
           </div>
           <label className="campo">

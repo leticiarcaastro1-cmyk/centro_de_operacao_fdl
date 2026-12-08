@@ -1,4 +1,4 @@
-# Centro de Operação FDL
+# Central de Operações Millenium
 
 Sistema da equipe para acompanhar o tráfego pago (Meta Ads) com os dados da **Utmify**: campanhas, criativos, marcos de alteração e sinais do dia. Mesmo caminho do *Casos Fora de Norma*: Next.js na Vercel + Supabase (banco, login e tempo real).
 

@@ -5,8 +5,8 @@ import { ToastProvider } from '@/components/ui';
 import { SCRIPT_TEMA } from '@/components/Tema';
 
 export const metadata: Metadata = {
-  title: 'Centro de Operação FDL',
-  description: 'Acompanhamento de campanhas, criativos e marcos de alteração do tráfego pago (dados da Utmify).',
+  title: 'Central de Operações Millenium',
+  description: 'Tráfego, criativos, financeiro e tarefas da operação (Fórmula da Leitura e Letrix).',
   robots: { index: false, follow: false },
 };
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#141b26' };

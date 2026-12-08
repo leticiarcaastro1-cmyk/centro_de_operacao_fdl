@@ -135,6 +135,7 @@ export type ItemEsteira = {
   id: string;
   codigo: string;
   titulo: string | null;
+  projeto_id?: string | null;
   angulo: string | null;
   formato: string | null;
   gancho: string | null;
@@ -165,3 +166,40 @@ export type EventoEsteira = {
   autor_nome: string | null;
   criado_em: string;
 };
+
+export type Projeto = { id: string; nome: string; ordem: number; palavras: string[]; contas: string[]; produtos: string[]; ativo: boolean };
+export type Pessoa = { id: string; email: string | null; nome: string | null };
+export type Notificacao = { id: string; para: string; de_id: string | null; de_nome: string | null; tipo: string; texto: string; link: string | null; lida: boolean; criado_em: string };
+
+export type StatusTarefa = 'a_fazer' | 'fazendo' | 'revisao' | 'feito';
+export const STATUS_TAREFA: { k: StatusTarefa; rotulo: string }[] = [
+  { k: 'a_fazer', rotulo: 'A fazer' },
+  { k: 'fazendo', rotulo: 'Fazendo' },
+  { k: 'revisao', rotulo: 'Em revisão' },
+  { k: 'feito', rotulo: 'Feito' },
+];
+export type Prioridade = 'baixa' | 'media' | 'alta' | 'urgente';
+export const PRIORIDADES: Record<Prioridade, { rotulo: string; ordem: number }> = {
+  urgente: { rotulo: 'Urgente', ordem: 0 },
+  alta: { rotulo: 'Alta', ordem: 1 },
+  media: { rotulo: 'Média', ordem: 2 },
+  baixa: { rotulo: 'Baixa', ordem: 3 },
+};
+export const AREAS = ['Tráfego', 'Criativo', 'Página / funil', 'Financeiro', 'Suporte', 'Produto', 'Operação'];
+export type ItemChecklist = { t: string; ok: boolean };
+export type Tarefa = {
+  id: string; titulo: string; descricao: string | null; status: StatusTarefa; prioridade: Prioridade; area: string;
+  projeto_id: string | null; responsavel_id: string | null; participantes: string[]; prazo: string | null; ordem: number;
+  checklist: ItemChecklist[]; links: { titulo: string; url: string }[]; etiquetas: string[]; vinculo: any | null;
+  modelo_id: string | null; criado_por: string | null; criado_por_nome: string | null; criado_em: string; atualizado_em: string; concluido_em: string | null;
+};
+export type ComentarioTarefa = { id: string; tarefa_id: string; tipo: 'comentario' | 'sistema'; texto: string; avisados: string[]; autor_id: string | null; autor_nome: string | null; criado_em: string };
+export type ModeloTarefa = {
+  id: string; nome: string; titulo: string; descricao: string | null; area: string; prioridade: Prioridade; projeto_id: string | null;
+  responsavel_id: string | null; prazo_dias: number; checklist: { t: string }[]; recorrencia: 'nenhuma' | 'diaria' | 'dias_uteis' | 'semanal' | 'mensal';
+  dia_semana: number | null; dia_mes: number | null; ativo: boolean; ultima_geracao: string | null; criado_por_nome: string | null;
+};
+export type GastoFixo = { id: string; descricao: string; categoria: string; valor: number; dia_venc: number | null; projeto_id: string | null; inicio: string; fim: string | null; ativo: boolean; observacao: string | null; criado_por_nome: string | null };
+export type GastoVariavel = { id: string; data: string; descricao: string; categoria: string; valor: number; projeto_id: string | null; pago: boolean; link: string | null; criado_por_nome: string | null };
+export type FixoPago = { gasto_id: string; mes: string; valor: number | null; pago_em: string; pago_por_nome: string | null };
+export type Socio = { id: string; nome: string; pct: number; ordem: number };

@@ -4,7 +4,7 @@ import { sb } from './supabase';
 import { nomeCanal } from './acessos';
 import { diasEntre, fdc, hojeSP, somaDias } from './format';
 import { agrupar, calcularMeta, equilibrio, indicadores, somar, somaVazia, type Equilibrio, type Indicadores, type Meta, type Soma } from './metricas';
-import type { Config, Etiqueta, EventoEsteira, ItemEsteira, Linha, Marco, Objeto, Resumo, SyncLog } from './types';
+import type { Config, Etiqueta, EventoEsteira, ItemEsteira, Linha, Marco, Objeto, Pessoa, Projeto, Resumo, SyncLog } from './types';
 
 const CAMPOS =
   'objeto_id,conta_id,campanha_id,conjunto_id,invest,impressoes,cliques,lpv,ic,vendas,pendentes,recusadas,reembolsos,receita_liq,receita_bruta,receita_pend,lucro,imposto_ads,v3s,v75,vplays,freq,produtos';
@@ -60,6 +60,13 @@ type Base = {
   esteira: ItemEsteira[];
   eventosEsteira: EventoEsteira[];
   esteiraVistoEm: string | null;
+  /** Projetos (Fórmula da Leitura, Letrix…) e o escolhido no seletor; null = Geral (soma de todos). */
+  projetos: Projeto[];
+  projeto: Projeto | null;
+  escolherProjeto: (id: string | null) => void;
+  /** Projeto de uma campanha / objeto / linha (null quando não dá para saber). */
+  projetoDe: (o: { campanha_id?: string | null; conta_id?: string | null; id?: string; nivel?: string } | null | undefined) => string | null;
+  pessoas: Pessoa[];
   /**
    * ref.soma/ind = "métricas boas" de comparação (período bom escolhido ou dias que bateram a meta de ROI);
    * ref.eq = ponto de empate calculado com as taxas reais dos últimos 30 dias; ref.meta = ROI meta e CPA que o entrega.
@@ -71,18 +78,26 @@ const Ctx = createContext<Base | null>(null);
 
 export function BaseProvider({ children }: { children: React.ReactNode }) {
   const [versao, setVersao] = useState(0);
-  const [st, setSt] = useState<Omit<Base, 'recarregar' | 'ref'> & { ref?: Base['ref'] }>({
+  const [st, setSt] = useState<Omit<Base, 'recarregar' | 'ref' | 'projeto' | 'escolherProjeto' | 'projetoDe'> & { ref?: Base['ref'] }>({
     carregando: true, erro: null, config: CONFIG_PADRAO, objetos: new Map(), diario: [], janela30: null,
     marcos: [], etiquetas: new Map(), resumos: new Map(), sync: [], diasComDado: new Set(),
-    esteira: [], eventosEsteira: [], esteiraVistoEm: null,
+    esteira: [], eventosEsteira: [], esteiraVistoEm: null, projetos: [], pessoas: [],
   });
+  const [projId, setProjId] = useState<string | null>(null);
+  useEffect(() => {
+    try { const v = localStorage.getItem('projeto'); if (v && v !== 'geral') setProjId(v); } catch {}
+  }, []);
+  const escolherProjeto = useCallback((id: string | null) => {
+    setProjId(id);
+    try { localStorage.setItem('projeto', id ?? 'geral'); } catch {}
+  }, []);
 
   const carregar = useCallback(async () => {
     const c = sb();
     try {
       const desde = somaDias(hojeSP(), -60);
       const uid = (await c.auth.getSession()).data.session?.user.id ?? '';
-      const [cfg, objs, diario, jan, marcos, etq, res, sync, est, evs, eu] = await Promise.all([
+      const [cfg, objs, diario, jan, marcos, etq, res, sync, est, evs, eu, projs, pess] = await Promise.all([
         c.from('config').select('*').eq('id', 1).maybeSingle(),
         todas<Objeto>((a, b) => c.from('objetos').select('*').range(a, b)),
         todas<any>((a, b) => c.from('metricas_dia').select('data,' + CAMPOS).gte('data', desde).order('data').range(a, b)),
@@ -94,6 +109,8 @@ export function BaseProvider({ children }: { children: React.ReactNode }) {
         c.from('esteira').select('*').order('criado_em', { ascending: false }),
         c.from('esteira_eventos').select('*').gte('criado_em', somaDias(hojeSP(), -60)).order('criado_em'),
         c.from('perfis').select('esteira_visto_em').eq('id', uid).maybeSingle(),
+        c.from('projetos').select('*').eq('ativo', true).order('ordem'),
+        c.from('perfis').select('id,email,nome').order('nome'),
       ]);
       const config: Config = { ...CONFIG_PADRAO, ...(cfg.data ?? {}) };
       config.cpa_front_alvo = config.cpa_front_alvo == null ? null : +config.cpa_front_alvo;
@@ -113,6 +130,8 @@ export function BaseProvider({ children }: { children: React.ReactNode }) {
         esteira: (est.data ?? []) as ItemEsteira[],
         eventosEsteira: (evs.data ?? []) as EventoEsteira[],
         esteiraVistoEm: (eu.data as any)?.esteira_visto_em ?? null,
+        projetos: (projs.data ?? []) as Projeto[],
+        pessoas: ((pess.data ?? []) as Pessoa[]).map((p) => ({ ...p, nome: p.nome || p.email?.split('@')[0] || 'Sem nome' })),
       });
     } catch (e: any) {
       setSt((s) => ({ ...s, carregando: false, erro: e.message || String(e) }));
@@ -122,6 +141,11 @@ export function BaseProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     carregar();
   }, [carregar, versao]);
+
+  // Tarefas recorrentes e avisos de prazo (idempotente; também roda na atualização automática)
+  useEffect(() => {
+    sb().rpc('gerar_recorrentes').then(() => {});
+  }, []);
 
   // Tempo real: marcos e etiquetas na hora; nova atualização da Utmify recarrega tudo
   useEffect(() => {
@@ -148,16 +172,62 @@ export function BaseProvider({ children }: { children: React.ReactNode }) {
     };
   }, [carregar]);
 
+  /* ---------- Projeto de cada campanha: nome da campanha primeiro, depois a conta ---------- */
+  const projetoDe = useMemo(() => {
+    const norm = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+    const ps = st.projetos.map((p) => ({ id: p.id, palavras: p.palavras.map(norm), contas: p.contas }));
+    const porConta = (conta?: string | null) => (conta ? ps.find((p) => p.contas.includes(conta))?.id ?? null : null);
+    const camp = new Map<string, string | null>();
+    for (const o of st.objetos.values()) {
+      if (o.nivel !== 'campaign') continue;
+      const n = norm(o.nome);
+      camp.set(o.id, ps.find((p) => p.palavras.some((w) => n.includes(w)))?.id ?? porConta(o.conta_id));
+    }
+    return (o: { campanha_id?: string | null; conta_id?: string | null; id?: string; nivel?: string } | null | undefined): string | null => {
+      if (!o) return null;
+      if (o.nivel === 'campaign' && o.id && camp.has(o.id)) return camp.get(o.id)!;
+      if (o.campanha_id && camp.has(o.campanha_id)) return camp.get(o.campanha_id)!;
+      return porConta(o.conta_id);
+    };
+  }, [st.objetos, st.projetos]);
+
+  const projeto = useMemo(() => st.projetos.find((p) => p.id === projId) ?? null, [st.projetos, projId]);
+
+  /* ---------- Visão filtrada pelo projeto escolhido (Geral = tudo) ---------- */
+  const vis = useMemo(() => {
+    if (!projeto) return st;
+    const pid = projeto.id;
+    const daLinha = (l: Linha) => projetoDe(l) === pid;
+    const objetos = new Map([...st.objetos].filter(([, o]) => (o.nivel === 'account' ? projeto.contas.includes(o.conta_id ?? '') : projetoDe(o) === pid)));
+    const diario = st.diario.filter(daLinha);
+    const janela30 = st.janela30 ? { ...st.janela30, linhas: st.janela30.linhas.filter(daLinha) } : null;
+    const marcos = st.marcos.filter((m) => {
+      const o = m.objeto_id ? st.objetos.get(m.objeto_id) : null;
+      const p = m.campanha_id ? projetoDe({ campanha_id: m.campanha_id, conta_id: o?.conta_id }) : projetoDe(o);
+      return p === pid || (!m.campanha_id && !m.objeto_id);
+    });
+    const esteira = st.esteira.filter((e) => !e.projeto_id || e.projeto_id === pid);
+    const ids = new Set(esteira.map((e) => e.id));
+    const sufixo = '|' + pid;
+    const resumos = new Map<string, Resumo>();
+    for (const [k, r] of st.resumos) if (k.endsWith(sufixo)) resumos.set(k.slice(0, -sufixo.length), { ...r, chave: k.slice(0, -sufixo.length) });
+    return {
+      ...st, objetos, diario, janela30, marcos, esteira, resumos,
+      eventosEsteira: st.eventosEsteira.filter((v) => ids.has(v.esteira_id)),
+      diasComDado: st.diasComDado,
+    };
+  }, [st, projeto, projetoDe]);
+
   const ref = useMemo(() => {
-    const cfg = st.config;
+    const cfg = vis.config;
     const fronts = cfg.produtos_front;
     // Empate: taxas reais dos últimos 30 dias (é conta de taxa/imposto, não de desempenho)
-    const base30 = somar(st.janela30?.linhas.length ? st.janela30.linhas : st.diario, fronts);
+    const base30 = somar(vis.janela30?.linhas.length ? vis.janela30.linhas : vis.diario, fronts);
     const eq = equilibrio(base30);
     let soma: Soma | null = null, de = '', ate = '', rotulo = '', painel: any = null;
     if (cfg.ref_modo === 'dias_bons') {
-      // dias da conta que bateram a meta de ROI (com investimento relevante)
-      const porDia = agrupar(st.diario, (l) => l.data!);
+      // dias que bateram a meta de ROI (com investimento relevante)
+      const porDia = agrupar(vis.diario, (l) => l.data!);
       const bons = [...porDia.entries()].filter(([, ls]) => {
         const s = somar(ls, fronts);
         return s.invest >= 300 && s.receita_liq / s.invest >= cfg.roi_meta;
@@ -172,10 +242,13 @@ export function BaseProvider({ children }: { children: React.ReactNode }) {
     if (!soma && cfg.ref_de) {
       de = cfg.ref_de; ate = cfg.ref_ate ?? hojeSP();
       const dias = diasEntre(de, ate);
-      const completo = dias.every((d) => st.diasComDado.has(d));
+      const completo = dias.every((d) => vis.diasComDado.has(d));
       const snap = cfg.ref_snapshot;
-      if (completo) soma = somar(st.diario.filter((l) => l.data! >= de && l.data! <= ate), fronts);
-      else if (snap && snap.de === de && (snap.ate === ate || !cfg.ref_ate)) {
+      if (completo) {
+        const s = somar(vis.diario.filter((l) => l.data! >= de && l.data! <= ate), fronts);
+        if (s.invest > 0) soma = s;
+      } else if (!projeto && snap && snap.de === de && (snap.ate === ate || !cfg.ref_ate)) {
+        // a foto do período bom é da conta toda: só vale na visão Geral
         soma = { ...somaVazia(), ...snap, produtos: snap.produtos ?? {} } as Soma;
         painel = snap.painel ?? null;
         if (!cfg.ref_ate) ate = snap.ate;
@@ -183,13 +256,16 @@ export function BaseProvider({ children }: { children: React.ReactNode }) {
       if (soma) rotulo = `período bom ${fdc(de)} a ${fdc(ate)}`;
     }
     if (!soma) {
-      soma = base30; de = st.janela30?.de ?? hojeSP(); ate = st.janela30?.ate ?? hojeSP();
-      rotulo = 'média dos últimos 30 dias';
+      soma = base30; de = vis.janela30?.de ?? hojeSP(); ate = vis.janela30?.ate ?? hojeSP();
+      rotulo = projeto && cfg.ref_de ? 'média dos últimos 30 dias do projeto (período bom ainda sem histórico diário completo)' : 'média dos últimos 30 dias';
     }
     return { soma, ind: indicadores(soma), eq, meta: calcularMeta(soma, eq, cfg), de, ate, rotulo, painel };
-  }, [st.janela30, st.diario, st.diasComDado, st.config]);
+  }, [vis.janela30, vis.diario, vis.diasComDado, vis.config, projeto]);
 
-  const valor = useMemo(() => ({ ...st, ref, recarregar: () => setVersao((v) => v + 1) }) as Base, [st, ref]);
+  const valor = useMemo(
+    () => ({ ...vis, ref, projeto, escolherProjeto, projetoDe, recarregar: () => setVersao((v) => v + 1) }) as Base,
+    [vis, ref, projeto, escolherProjeto, projetoDe],
+  );
   return <Ctx.Provider value={valor}>{children}</Ctx.Provider>;
 }
 

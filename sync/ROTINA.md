@@ -4,11 +4,11 @@ Texto exato da tarefa agendada que roda a cada 2 horas, das 6h52 às 22h52 (hor�
 
 ---
 
-Atualização automática do Centro de Operação FDL: copiar dados da Utmify para o banco do sistema. Rode tudo sem perguntar nada a ninguém; é uma rotina agendada.
+Atualização automática da Central de Operações Millenium: copiar dados da Utmify para o banco do sistema. Rode tudo sem perguntar nada a ninguém; é uma rotina agendada.
 
 CONTEXTO FIXO
 - Utmify: dashboard id 66152fdef2bbe284efe384ef (fuso -03:00). Use SOMENTE ferramentas de leitura da Utmify (get_meta_ad_objects, get_dashboard_summary). Nunca altere nada na Utmify nem no Meta.
-- Supabase: projeto mopjwrlwflrlnmymawhs. Use execute_sql. Só grave através das funções public.substituir_anuncios, public.ingerir_estado, public.ingerir_resumo e de um INSERT em public.sync_log. Nunca rode DELETE, UPDATE ou DDL: a limpeza necessária já acontece dentro de substituir_anuncios.
+- Supabase: projeto mopjwrlwflrlnmymawhs. Use execute_sql. Só grave através das funções public.substituir_anuncios, public.ingerir_estado, public.ingerir_resumo, public.gerar_recorrentes e de um INSERT em public.sync_log. Nunca rode DELETE, UPDATE ou DDL: a limpeza necessária já acontece dentro de substituir_anuncios.
 - Nunca digite números de cabeça: todo payload vem da saída do script carga.py abaixo.
 
 PASSO 0
@@ -27,23 +27,39 @@ PASSO 2 — estado de campanhas, conjuntos e anúncios (gera os marcos automáti
 - get_meta_ad_objects level="campaign" e depois level="adset", ambos com dateRange dos últimos 7 dias (HOJE-6 até HOJE) e adObjectStatuses ["ACTIVE","PAUSED"]. Salve cada um.
 - Para cada arquivo, na ordem campanha, conjunto e depois o arquivo de anúncios de HOJE do passo 1: python3 -I carga.py ARQUIVO estado → PAYLOAD; execute_sql: select public.ingerir_estado($j$PAYLOAD$j$::jsonb);
 
-PASSO 3 — resumo de pagamentos do dia
-- get_dashboard_summary(dashboardId, dateRange de HOJE). Salve. python3 -I carga.py ARQUIVO resumo UNTRACKED_DE_HOJE → PAYLOAD; execute_sql: select public.ingerir_resumo('HOJE','HOJE','HOJE',$j$PAYLOAD$j$::jsonb);
-- Se a hora atual for antes das 10h, faça o mesmo para ONTEM (fechamento do dia anterior), usando o untrackedCount de ONTEM do passo 1.
+PASSO 3 — resumo de pagamentos do dia (geral e por projeto)
+- execute_sql: select id, contas, produtos from public.projetos where ativo order by ordem;  → lista de PROJETOS (id, contas, produtos).
+- Geral: get_dashboard_summary(dashboardId, dateRange de HOJE). Salve. python3 -I carga.py ARQUIVO resumo UNTRACKED_DE_HOJE → PAYLOAD; execute_sql: select public.ingerir_resumo('HOJE','HOJE','HOJE',$j$PAYLOAD$j$::jsonb);
+  Guarde os nomes de produto de ordersCount.byProductName dessa resposta: os que não estiverem em nenhum "produtos" de PROJETOS são PRODUTOS_SEM_PROJETO.
+- Para cada projeto P: get_dashboard_summary(dashboardId, dateRange de HOJE, metaAdAccountIds = P.contas, productNames = P.produtos). Salve. python3 -I carga.py ARQUIVO resumo → PAYLOAD; execute_sql: select public.ingerir_resumo('HOJE|P.id','HOJE','HOJE',$j$PAYLOAD$j$::jsonb);  (ex.: chave '2026-12-08|fdl')
+- Se a hora atual for antes das 10h, faça o mesmo para ONTEM (geral com o untrackedCount de ONTEM do passo 1, e cada projeto).
 
 PASSO 4 — janela de 30 dias (só uma vez por dia)
-- execute_sql: select coalesce((select (atualizado_em at time zone 'America/Sao_Paulo')::date from public.resumo where chave = '30d') < 'HOJE'::date, true) as precisa;
+- execute_sql: select coalesce((select (atualizado_em at time zone 'America/Sao_Paulo')::date from public.resumo where chave = '30d') < 'HOJE'::date, true)
+    or exists (select 1 from public.projetos p where p.ativo and not exists (select 1 from public.resumo r where r.chave = '30d|' || p.id)) as precisa;
 - Se precisa = true: DE = HOJE-29, ATE = HOJE.
   a) get_meta_ad_objects level="ad" com dateRange DE 00:00 até ATE 23:59:59 (-03:00). Salve. carga.py anuncios → PAYLOAD; execute_sql: select public.substituir_anuncios('30d','DE','ATE',$j$PAYLOAD$j$::jsonb);
   b) get_dashboard_summary com o mesmo dateRange. carga.py resumo UNTRACKED_DA_CHAMADA_a → PAYLOAD; select public.ingerir_resumo('30d','DE','ATE',$j$PAYLOAD$j$::jsonb);
+  c) Para cada projeto P: get_dashboard_summary com o mesmo dateRange, metaAdAccountIds = P.contas e productNames = P.produtos. carga.py resumo → PAYLOAD; select public.ingerir_resumo('30d|P.id','DE','ATE',$j$PAYLOAD$j$::jsonb);
+
+PASSO 4B — resultado do mês (para o Financeiro)
+- MES = AAAA-MM de HOJE; MES_ANT = mês anterior; FIM_ANT = último dia de MES_ANT.
+- execute_sql: select
+    coalesce((select atualizado_em < now() - interval '4 hours' from public.resumo where chave = 'mes:MES'), true) as precisa_mes,
+    coalesce((select ate < 'FIM_ANT'::date or (extract(day from 'HOJE'::date) <= 2 and (atualizado_em at time zone 'America/Sao_Paulo')::date < 'HOJE'::date) from public.resumo where chave = 'mes:MES_ANT'), true) as precisa_ant;
+- Se precisa_mes: dateRange de MES-01 00:00 até HOJE 23:59:59 (-03:00). get_dashboard_summary geral → carga.py resumo → select public.ingerir_resumo('mes:MES','MES-01','HOJE',$j$PAYLOAD$j$::jsonb); e para cada projeto P (metaAdAccountIds = P.contas, productNames = P.produtos) → ingerir_resumo('mes:MES|P.id','MES-01','HOJE',...).
+- Se precisa_ant: o mesmo para o mês anterior inteiro (MES_ANT-01 até FIM_ANT), chaves 'mes:MES_ANT' e 'mes:MES_ANT|P.id'.
 
 PASSO 5 — completar o histórico diário (no máximo 2 dias por execução)
 - execute_sql: select d from public.dias_faltando(30) d limit 2;
 - Para cada data retornada, repita o PASSO 1 só para aquela data (anúncios; sem estado e sem resumo).
 
+PASSO 5B — tarefas recorrentes e avisos de prazo
+- execute_sql: select public.gerar_recorrentes();  (cria as tarefas das rotinas do dia e avisa prazos vencendo; pode rodar várias vezes no dia sem duplicar)
+
 PASSO 6 — registro
 - execute_sql: select count(*) from public.marcos where criado_em >= 'INICIO';
-- execute_sql: insert into public.sync_log (etapa, detalhe, ok) values ('atualização', 'Hoje: N anúncios · ontem: M · marcos novos: K · janela 30d: sim/não · histórico: datas', true);
+- execute_sql: insert into public.sync_log (etapa, detalhe, ok) values ('atualização', 'Hoje: N anúncios · ontem: M · marcos novos: K · janela 30d: sim/não · histórico: datas · mês: sim/não · produtos sem projeto: lista ou nenhum', true);
 - Se algum passo falhar, continue os outros e registre no sync_log com ok = false e a mensagem do erro. Se o conector da Utmify ou do Supabase não estiver disponível, registre o que conseguir e encerre.
 - Resposta final: uma linha com o resumo do que foi gravado.
 

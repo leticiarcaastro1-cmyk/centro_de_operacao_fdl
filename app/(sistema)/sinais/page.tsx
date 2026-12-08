@@ -45,7 +45,16 @@ export default function Sinais() {
                     <div className="porque">{s.porque}</div>
                     <div className="acao"><b>O que fazer:</b> {s.acao}</div>
                   </div>
-                  {s.link ? <Link href={s.link} className="b-lin mini botao">abrir</Link> : <span />}
+                  <div className="sinal-botoes">
+                    {s.link && <Link href={s.link} className="b-lin mini botao">abrir</Link>}
+                    <Link
+                      className="b-lin mini botao"
+                      title="Criar uma tarefa com este sinal e passar para alguém"
+                      href={`/tarefas?nova=1&area=${encodeURIComponent(s.area === 'Criativo' ? 'Criativo' : s.area === 'Pagamento' || s.area === 'Funil' ? 'Página / funil' : 'Tráfego')}&prioridade=${s.gravidade === 'critico' ? 'urgente' : 'alta'}&titulo=${encodeURIComponent(s.titulo.slice(0, 190))}&descricao=${encodeURIComponent(`${s.porque}\n\nO que fazer: ${s.acao}`)}${s.link ? `&link=${encodeURIComponent(s.link)}` : ''}`}
+                    >
+                      virar tarefa
+                    </Link>
+                  </div>
                 </div>
               )) : <p className="vazio">Nada aqui agora.</p>}
             </div>
