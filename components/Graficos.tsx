@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { fdc, diaSemana } from '@/lib/format';
 
 /* Paleta validada (categórica, ordem fixa): azul, laranja. Texto sempre na cor de texto. */
-export const COR = ['var(--serie1)', 'var(--serie2)'];
+export const COR = ['var(--serie1)', 'var(--serie2)', 'var(--serie3)'];
 
 export type Serie = { nome: string; valores: (number | null)[]; cor?: string; tracejada?: boolean };
 export type MarcoGraf = { data: string; texto: string };
@@ -13,9 +13,14 @@ export type MarcoGraf = { data: string; texto: string };
  * linhas verticais nos dias com marcos de alteração. Passe o mouse para ver os valores do dia.
  */
 export function LinhaTempo({
-  dias, series, marcos = [], fmt, altura = 220, zero = true,
+  dias, series, marcos = [], fmt, altura = 220, zero = true, rotulo = fdc, titulo, unidade = 'dia',
 }: {
   dias: string[];
+  /** Texto do eixo para cada ponto (padrão: data dd/mm). */
+  rotulo?: (k: string) => string;
+  /** Título da dica ao passar o mouse (padrão: dia da semana + data). */
+  titulo?: (k: string) => string;
+  unidade?: string;
   series: Serie[];
   marcos?: MarcoGraf[];
   fmt: (v: number | null) => string;
@@ -27,7 +32,7 @@ export function LinhaTempo({
   const L = 760, E = 66, D = 12, T = 12, B = 26;
   const W = L - E - D, H = altura - T - B;
   const todos = series.flatMap((s) => s.valores).filter((v): v is number => v != null && Number.isFinite(v));
-  if (!dias.length || !todos.length) return <p className="vazio">Sem dados diários neste período ainda.</p>;
+  if (!dias.length || !todos.length) return <p className="vazio">Sem dados neste período ainda.</p>;
   let min = zero ? Math.min(0, ...todos) : Math.min(...todos);
   let max = Math.max(...todos);
   if (max === min) max = min + 1;
@@ -74,13 +79,13 @@ export function LinhaTempo({
           {marcosPorDia.size > 0 && (
             <span>
               <i className="tr" />
-              dia com marco de alteração
+              {unidade} com marco de alteração
             </span>
           )}
         </div>
       ) : null}
       <svg className="graf" viewBox={`0 0 ${L} ${altura}`} onMouseMove={mover} onMouseLeave={() => setFoco(null)} role="img"
-        aria-label={series.map((s) => s.nome).join(' e ') + ' por dia'}>
+        aria-label={series.map((s) => s.nome).join(', ') + ' por ' + unidade}>
         {ticks.map((t, i) => (
           <g key={i}>
             <line className="grade-l" x1={E} x2={L - D} y1={y(t)} y2={y(t)} />
@@ -90,7 +95,7 @@ export function LinhaTempo({
         {min < 0 && <line x1={E} x2={L - D} y1={y(0)} y2={y(0)} stroke="var(--borda2)" />}
         {dias.map((d, i) =>
           i % passo === 0 || i === dias.length - 1 ? (
-            <text key={d} className="eixo" x={x(i)} y={altura - 8} textAnchor="middle">{fdc(d)}</text>
+            <text key={d} className="eixo" x={x(i)} y={altura - 8} textAnchor="middle">{rotulo(d)}</text>
           ) : null,
         )}
         {[...marcosPorDia.keys()].map((d) => {
@@ -117,7 +122,7 @@ export function LinhaTempo({
       </svg>
       {fi != null && (
         <div className="dica-graf" style={{ left: `calc(${(pct * 100).toFixed(1)}% + ${pct > 0.6 ? -12 : 12}px)`, top: 30, transform: pct > 0.6 ? 'translateX(-100%)' : undefined }}>
-          <b>{diaSemana(dias[fi])}, {fdc(dias[fi])}</b>
+          <b>{titulo ? titulo(dias[fi]) : `${diaSemana(dias[fi])}, ${fdc(dias[fi])}`}</b>
           {series.map((s, i) => (
             <div key={s.nome}>
               <span style={{ color: s.cor ?? COR[i] }}>■</span> {s.nome}: {fmt(s.valores[fi])}

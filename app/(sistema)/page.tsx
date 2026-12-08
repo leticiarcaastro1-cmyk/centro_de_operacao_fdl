@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { useBase, usePeriodo, type Periodo } from '@/lib/dados';
 import { agrupar, ativo, codigoCriativo, indicadores, selo, somar } from '@/lib/metricas';
-import { brl, brl0, diasEntre, fd, fdc, fdh, hojeSP, int, pct, somaDias, x2 } from '@/lib/format';
+import { brl, brl0, diasEntre, fd, fdc, fdh, hojeSP, hora, int, pct, somaDias, x2 } from '@/lib/format';
 import { BarrasH, Colunas, LinhaTempo } from '@/components/Graficos';
 import { Cobertura, Kpi, SeletorPeriodo, SeloChip } from '@/components/Pecas';
 import { TIPOS_MARCO } from '@/lib/types';
@@ -17,15 +17,6 @@ export default function VisaoGeral() {
   const ind = indicadores(s);
   const { eq, ind: ref, meta } = base.ref;
   const r2 = (v: number) => x2(v);
-
-  // Série diária (mínimo 14 dias para ver tendência)
-  const deSerie = p === 'hoje' || p === 'ontem' || p === '7d' ? somaDias(hojeSP(), -13) : per.de;
-  const dias = diasEntre(deSerie, hojeSP());
-  const porDia = agrupar(base.diario.filter((l) => l.data! >= deSerie), (l) => l.data!);
-  const serieDia = dias.map((d) => (porDia.has(d) ? indicadores(somar(porDia.get(d)!, fronts)) : null));
-  const marcosSerie = base.marcos
-    .filter((m) => m.data >= deSerie && (m.origem === 'manual' || m.tipo !== 'novo' || m.nivel === 'campaign'))
-    .map((m) => ({ data: m.data, texto: `${TIPOS_MARCO[m.tipo]}: ${m.objeto_nome ?? ''}`.slice(0, 70) }));
 
   // Resumo de pagamentos correspondente ao período
   const chaveResumo = p === '30d' ? '30d' : p === 'hoje' ? hojeSP() : p === 'ontem' ? somaDias(hojeSP(), -1) : null;
@@ -114,19 +105,7 @@ export default function VisaoGeral() {
       </div>
 
       <div className="grade g21" style={{ marginBottom: 14 }}>
-        <div className="card">
-          <div className="card-cab">
-            <h2>Investimento × faturamento líquido por dia</h2>
-            <Link href="/marcos" className="pequeno">ver marcos</Link>
-          </div>
-          <LinhaTempo dias={dias} fmt={(v) => brl0(v)}
-            series={[
-              { nome: 'Investimento', valores: serieDia.map((x) => x?.invest ?? null) },
-              { nome: 'Faturamento líquido', valores: serieDia.map((x) => x?.receitaLiq ?? null) },
-            ]}
-            marcos={marcosSerie} />
-          <p className="mut pequeno" style={{ marginBottom: 0 }}>Quando a linha laranja fica acima da azul, o dia deu lucro. Dias sem ponto ainda não foram carregados.</p>
-        </div>
+        <GraficoEvolucao p={p} de={per.de} />
         <div className="card">
           <div className="card-cab">
             <h2>Produtos vendidos</h2>
@@ -242,6 +221,110 @@ export default function VisaoGeral() {
           ) : <p className="vazio">Nenhum marco ainda.</p>}
         </div>
       </div>
+    </div>
+  );
+}
+
+/* ---------- Evolução: por hora em Hoje/Ontem, por dia nos demais períodos ---------- */
+type Modo = '1h' | '2h' | 'acum';
+function GraficoEvolucao({ p, de }: { p: Periodo; de: string }) {
+  const base = useBase();
+  const fronts = base.config.produtos_front;
+  const [modo, setModo] = useState<Modo>('1h');
+  const curto = p === 'hoje' || p === 'ontem';
+  const dia = p === 'hoje' ? hojeSP() : somaDias(hojeSP(), -1);
+  const nomes = ['Investimento', 'Faturamento líquido', 'Lucro'];
+
+  const g = useMemo(() => {
+    if (curto) {
+      const res = base.resumos.get(dia);
+      const r = res?.dados;
+      if (!r?.invest_acum || !r?.lucro_hora) return null;
+      const horaSP = (iso: string) => +new Date(iso).toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'America/Sao_Paulo' }) % 24;
+      // Séries por hora da Utmify (operação toda). O lucro por hora da Utmify ainda não desconta o imposto
+      // sobre anúncios do Meta; ele é proporcional ao gasto, então sai de cada hora com a taxa real do dia.
+      const t = r.ads?.invest ? (r.analytics?.imposto_ads ?? 0) / r.ads.invest : 0;
+      // hoje: só até a hora em que o resumo foi copiado (as horas seguintes ainda vêm zeradas)
+      const agora = p === 'hoje' ? horaSP(res!.atualizado_em) : 23;
+      const inv: number[] = [], luc: number[] = [];
+      for (let h = 0; h <= agora; h++) {
+        const ih = ((r.invest_acum[h] ?? 0) - (h ? r.invest_acum[h - 1] ?? 0 : 0)) / 100;
+        inv.push(ih);
+        luc.push((r.lucro_hora[h] ?? 0) / 100 - ih * t);
+      }
+      const passo = modo === '2h' ? 2 : 1;
+      const chaves: string[] = [], vi: number[] = [], vf: number[] = [], vl: number[] = [];
+      let ai = 0, al = 0;
+      for (let h = 0; h <= agora; h += passo) {
+        let si = 0, sl = 0;
+        for (let k = h; k < Math.min(h + passo, agora + 1); k++) { si += inv[k]; sl += luc[k]; }
+        ai += si; al += sl;
+        chaves.push(String(h).padStart(2, '0'));
+        const [a, b] = modo === 'acum' ? [ai, al] : [si, sl];
+        vi.push(a); vl.push(b); vf.push(a + b);
+      }
+      const marcos = base.marcos
+        .filter((m) => m.data === dia && (m.origem === 'manual' || m.tipo !== 'novo' || m.nivel === 'campaign'))
+        .map((m) => {
+          const h = horaSP(m.quando);
+          return { data: String(h - (h % passo)).padStart(2, '0'), texto: `${TIPOS_MARCO[m.tipo]}: ${m.objeto_nome ?? ''}`.slice(0, 70) };
+        });
+      return { chaves, vals: [vi, vf, vl], marcos, passo, ate: p === 'hoje' ? res!.atualizado_em : null };
+    }
+    const dias = diasEntre(de, hojeSP());
+    const porDia = agrupar(base.diario.filter((l) => l.data! >= de), (l) => l.data!);
+    const sd = dias.map((d) => (porDia.has(d) ? indicadores(somar(porDia.get(d)!, fronts)) : null));
+    const marcos = base.marcos
+      .filter((m) => m.data >= de && (m.origem === 'manual' || m.tipo !== 'novo' || m.nivel === 'campaign'))
+      .map((m) => ({ data: m.data, texto: `${TIPOS_MARCO[m.tipo]}: ${m.objeto_nome ?? ''}`.slice(0, 70) }));
+    return {
+      chaves: dias,
+      vals: [sd.map((x) => x?.invest ?? null), sd.map((x) => x?.receitaLiq ?? null), sd.map((x) => (x ? x.receitaLiq - x.invest : null))],
+      marcos, passo: 1, ate: null as string | null,
+    };
+  }, [curto, dia, p, modo, de, base.resumos, base.diario, base.marcos, fronts]);
+
+  const hh = (k: string) => `${+k}h`;
+  return (
+    <div className="card">
+      <div className="card-cab">
+        <h2>Investimento, faturamento líquido e lucro {curto ? (modo === 'acum' ? '· acumulado no dia' : modo === '2h' ? '· a cada 2 horas' : '· por hora') : '· por dia'}</h2>
+        {curto ? (
+          <div className="seg">
+            <button className={modo === '1h' ? 'on' : ''} onClick={() => setModo('1h')}>Por hora</button>
+            <button className={modo === '2h' ? 'on' : ''} onClick={() => setModo('2h')}>A cada 2h</button>
+            <button className={modo === 'acum' ? 'on' : ''} onClick={() => setModo('acum')}>Acumulado</button>
+          </div>
+        ) : (
+          <Link href="/marcos" className="pequeno">ver marcos</Link>
+        )}
+      </div>
+      {g ? (
+        <LinhaTempo
+          dias={g.chaves}
+          fmt={(v) => brl0(v)}
+          series={nomes.map((nome, i) => ({ nome, valores: g.vals[i] }))}
+          marcos={g.marcos}
+          {...(curto
+            ? {
+                unidade: 'hora',
+                rotulo: hh,
+                titulo: (k: string) =>
+                  modo === 'acum' ? `${fdc(dia)} · até ${+k}h59` : g.passo === 2 ? `${fdc(dia)} · das ${+k}h às ${+k + 1}h59` : `${fdc(dia)} · das ${+k}h às ${+k}h59`,
+              }
+            : {})}
+        />
+      ) : (
+        <p className="vazio">
+          O resumo por hora de {p === 'hoje' ? 'hoje' : 'ontem'}
+          {base.projeto ? ` do ${base.projeto.nome}` : ''} ainda não foi copiado da Utmify. Ele chega na próxima atualização automática.
+        </p>
+      )}
+      <p className="mut pequeno" style={{ marginBottom: 0 }}>
+        {curto
+          ? `Operação toda na Utmify (inclui vendas sem rastreio), já descontado o imposto sobre anúncios${g?.ate ? `; dados até ${hora(g.ate)}, a próxima atualização completa as horas seguintes` : ''}. Lucro abaixo de zero = a hora deu prejuízo.`
+          : 'Vendas atribuídas aos anúncios, dia a dia. Lucro = faturamento líquido − investimento. Dias sem ponto ainda não foram carregados.'}
+      </p>
     </div>
   );
 }
