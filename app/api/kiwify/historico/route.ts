@@ -113,8 +113,27 @@ export async function GET(req: Request) {
   const configurado = !!(CID && CSEC && CONTA && CHAVE);
   // ?teste=1: testa só a troca das chaves por um token (não mostra chave nenhuma nem dado de venda)
   if (configurado && new URL(req.url).searchParams.get('teste')) {
-    const r = await pedirToken();
-    return json(200, { configurado, token: r.ok ? 'ok' : { status: r.status, motivo: r.motivo }, tamanhos: { client_id: CID!.length, client_secret: CSEC!.length, account_id: CONTA!.length } });
+    try {
+      const t0 = Date.now();
+      const r = await fetch(`${API}/oauth/token`, {
+        method: 'POST',
+        headers: { ...CAB, 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ client_id: CID!, client_secret: CSEC! }).toString(),
+        cache: 'no-store',
+        signal: AbortSignal.timeout(15000),
+      });
+      const txt = await r.text();
+      let j: any = {};
+      try { j = JSON.parse(txt); } catch {}
+      return json(200, {
+        configurado, status: r.status, ms: Date.now() - t0, token_ok: !!j.access_token,
+        servidor: r.headers.get('server'), tipo: r.headers.get('content-type'),
+        motivo: j.access_token ? null : String(j.message || j.error_description || j.error || txt.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 200),
+        tamanhos: { client_id: CID!.length, client_secret: CSEC!.length, account_id: CONTA!.length },
+      });
+    } catch (e: any) {
+      return json(200, { configurado, falha_de_rede: String(e?.cause?.code || e?.name || ''), mensagem: String(e?.message || e).slice(0, 200) });
+    }
   }
   return json(200, { configurado });
 }
