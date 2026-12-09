@@ -461,3 +461,12 @@ dialog.modal { background: var(--sup); color: var(--tinta); }
 .kpi-link { text-decoration: none; color: inherit; display: block; }
 .kpi-link .kpi { height: 100%; }
 .kpi-link:hover .kpi { border-color: var(--borda2); }
+.segmentos { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.segmento { background: var(--sup); border: 1px solid var(--borda); color: var(--tinta); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; white-space: normal; font-weight: 400; }
+.segmento b { font-size: 20px; }
+.segmento span { font-weight: 600; font-size: 13.5px; }
+.segmento small { color: var(--cinza); font-size: 12px; }
+.segmento:hover { border-color: var(--borda2); }
+.segmento.on { border-color: var(--azul); background: var(--azulcl); }
+.pilula.filtro-sim { background: var(--verdecl); border-color: var(--verde-borda); color: var(--verde); }
+.pilula.filtro-nao { background: var(--vermelhocl); border-color: var(--vermelho-borda); color: var(--vermelho); text-decoration: line-through; }

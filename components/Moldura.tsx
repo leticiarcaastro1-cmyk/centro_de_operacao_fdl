@@ -224,7 +224,6 @@ export function Moldura({ children }: { children: React.ReactNode }) {
         { href: '/campanhas', rotulo: 'Campanhas' },
         { href: '/marcos', rotulo: 'Marcos' },
         { href: '/comparativo', rotulo: 'FDL × Letrix' },
-        { href: '/recuperacao', rotulo: 'Recuperação de vendas' },
       ],
     },
     {
@@ -236,11 +235,18 @@ export function Moldura({ children }: { children: React.ReactNode }) {
       ],
     },
     {
+      nome: 'Clientes',
+      itens: [
+        { href: '/ltv', rotulo: 'LTV/CAC' },
+        { href: '/clientes', rotulo: 'Segmentos' },
+        { href: '/recuperacao', rotulo: 'Recuperação de vendas' },
+      ],
+    },
+    {
       nome: 'Financeiro',
       itens: [
         { href: '/financeiro', rotulo: 'Resultado do mês' },
         { href: '/financeiro/lancamentos', rotulo: 'Gastos fixos e variáveis' },
-        { href: '/ltv', rotulo: 'LTV e clientes' },
       ],
     },
     {
