@@ -6,10 +6,11 @@ import {
   agrupar, ativo, codigoCriativo, fadiga, gargalo, indicadores, selo, SELOS, somar,
   type PontoDia, type Selo,
 } from '@/lib/metricas';
-import { brl, brl0, fd, hojeSP, int, normaliza, pct, somaDias, x2 } from '@/lib/format';
+import { brl, brl0, fd, fdh, hojeSP, int, normaliza, pct, relativo, somaDias, x2 } from '@/lib/format';
+import { infoOrcamento, textoMarco } from '@/lib/orcamento';
 import { Cobertura, SeletorPeriodo, SeloChip } from '@/components/Pecas';
 
-type Col = 'invest' | 'lucro' | 'roi' | 'compradores' | 'cpaComprador' | 'hook' | 'ret75' | 'ctr' | 'connect' | 'taxaIc' | 'convCheckout' | 'idade' | 'selo';
+type Col = 'orc' | 'alt' | 'invest' | 'lucro' | 'roi' | 'compradores' | 'cpaComprador' | 'hook' | 'ret75' | 'ctr' | 'connect' | 'taxaIc' | 'convCheckout' | 'idade' | 'selo';
 
 export default function Criativos() {
   const base = useBase();
@@ -40,7 +41,7 @@ export default function Criativos() {
       const serie: PontoDia[] = [...porDia.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([data, x]) => ({ data, soma: somar(x, fronts) }));
       return {
         cod, ind, sl: selo(ind, eq, base.config), gar: gargalo(ind, ref), ads: ads.length, ativos: ativos.length, idade,
-        fad: fadiga(serie, base.config), etq: base.etiquetas.get(cod),
+        fad: fadiga(serie, base.config), etq: base.etiquetas.get(cod), orc: infoOrcamento(cod, base.objetos, base.marcos),
         contas: [...new Set(ads.map((o) => o!.conta_nome).filter(Boolean))].join(', '),
       };
     });
@@ -52,6 +53,7 @@ export default function Criativos() {
     .filter((c) => !busca || normaliza([c.cod, c.etq?.titulo, c.etq?.angulo, c.etq?.formato].join(' ')).includes(normaliza(busca)))
     .sort((a, b) => {
       const v = (x: typeof a) =>
+        ord.c === 'orc' ? x.orc.total ?? -1 : ord.c === 'alt' ? (x.orc.ultima ? new Date(x.orc.ultima.quando).getTime() : 0) :
         ord.c === 'idade' ? x.idade ?? 9999 : ord.c === 'selo' ? SELOS[x.sl.selo].ordem : ((x.ind as any)[ord.c] as number | null) ?? -Infinity;
       const r = (v(a) as number) - (v(b) as number);
       return ord.desc ? -r : r;
@@ -107,6 +109,8 @@ export default function Criativos() {
               <th>Criativo</th>
               {th('selo', 'Leitura', 'Selo de decisão (veja Método)', false)}
               <th>Onde perde</th>
+              {th('orc', 'Orçam./dia', 'Orçamento diário de onde o criativo roda: conjunto (ABO) ou campanha (CBO, dividido com outros anúncios)')}
+              {th('alt', 'Última alteração', 'Mudança mais recente no anúncio, no conjunto ou na campanha', false)}
               {th('invest', 'Invest.')}
               {th('lucro', 'Lucro')}
               {th('roi', 'ROI', 'Faturamento líquido ÷ investimento (1,00 = empate)')}
@@ -134,6 +138,13 @@ export default function Criativos() {
                 </td>
                 <td><SeloChip selo={c.sl.selo} motivo={c.sl.motivo} pausado={c.ativos === 0} /></td>
                 <td className="pequeno" title={c.gar?.problema}>{c.gar ? c.gar.rotulo.split(' (')[0] : <span className="mut">—</span>}</td>
+                <td className="num" title={c.orc.fontes.map((f) => `${f.nivel === 'adset' ? 'Conjunto' : 'Campanha (CBO)'} ${f.nome}: ${brl0(f.valor)}`).join('\n')}>
+                  {c.orc.total != null ? brl0(c.orc.total) : <span className="mut">—</span>}
+                  {c.orc.compartilhado && <div className="mut pequeno">CBO</div>}
+                </td>
+                <td className="pequeno" style={{ minWidth: 150 }} title={c.orc.ultima ? `${fdh(c.orc.ultima.quando)} · ${c.orc.ultima.objeto_nome ?? ''}\n${c.orc.ultima.texto ?? ''}` : undefined}>
+                  {c.orc.ultima ? <>{textoMarco(c.orc.ultima)}<div className="mut">{relativo(c.orc.ultima.quando)}</div></> : <span className="mut">—</span>}
+                </td>
                 <td className="num">{brl0(c.ind.invest)}</td>
                 <td className={`num ${c.ind.lucro >= 0 ? 'bom' : 'mau'}`}>{brl0(c.ind.lucro)}</td>
                 <td className={`num ${c.ind.roi != null && c.ind.roi >= meta.roi ? 'bom' : c.ind.roi != null && c.ind.roi < 1 ? 'mau' : ''}`}>{x2(c.ind.roi)}</td>
@@ -148,7 +159,7 @@ export default function Criativos() {
                 <td className="num">{c.idade != null ? `${c.idade} d` : '—'}</td>
               </tr>
             ))}
-            {!filtrada.length && <tr><td colSpan={15} className="vazio">Nenhum criativo com esses filtros.</td></tr>}
+            {!filtrada.length && <tr><td colSpan={17} className="vazio">Nenhum criativo com esses filtros.</td></tr>}
           </tbody>
         </table>
       </div>

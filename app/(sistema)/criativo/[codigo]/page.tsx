@@ -3,8 +3,9 @@ import { use, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useBase, usePeriodo, type Periodo } from '@/lib/dados';
 import { agrupar, codigoCriativo, diagnostico, fadiga, indicadores, selo, somar, type PontoDia } from '@/lib/metricas';
-import { brl, brl0, diasEntre, fd, fdc, fdh, hojeSP, int, pct, somaDias, x2 } from '@/lib/format';
+import { brl, brl0, diasEntre, fd, fdc, fdh, hojeSP, int, pct, relativo, somaDias, x2 } from '@/lib/format';
 import { Cobertura, Kpi, SeletorPeriodo, SeloChip, StatusChip } from '@/components/Pecas';
+import { infoOrcamento, textoMarco } from '@/lib/orcamento';
 import { LinhaTempo } from '@/components/Graficos';
 import { useToast } from '@/components/ui';
 import { sb } from '@/lib/supabase';
@@ -38,8 +39,9 @@ export default function Criativo({ params }: { params: Promise<{ codigo: string 
   const fd_ = fadiga(pontos, base.config);
 
   const ads = [...base.objetos.values()].filter((o) => o.nivel === 'ad' && doCriativo(o.id));
-  const idsRel = new Set(ads.flatMap((a) => [a.id, a.conjunto_id ?? '']));
+  const idsRel = new Set(ads.flatMap((a) => [a.id, a.conjunto_id ?? '', a.campanha_id ?? '']).filter(Boolean));
   const marcos = base.marcos.filter((m) => idsRel.has(m.objeto_id ?? '') || (m.tipo === 'criativo' && (m.texto ?? '').includes(codigo)));
+  const orc = infoOrcamento(codigo, base.objetos, base.marcos, ads);
   const mg = marcos.map((m) => ({ data: m.data, texto: `${TIPOS_MARCO[m.tipo]}: ${m.texto ?? ''}` }));
   const porAd = agrupar(linhas, (l) => l.objeto_id);
   const criado = ads.map((a) => a.criado_meta).filter(Boolean).sort()[0];
@@ -64,6 +66,18 @@ export default function Criativo({ params }: { params: Promise<{ codigo: string 
       <Cobertura {...per} />
 
       <div className="kpis">
+        <Kpi
+          rotulo="Orçamento por dia"
+          valor={orc.total != null ? brl0(orc.total) : '—'}
+          detalhe={orc.fontes.length ? orc.fontes.map((f) => `${f.nivel === 'adset' ? 'conjunto' : 'campanha CBO'} ${f.nome}`).join(' · ') + (orc.ativos ? '' : ' (pausado)') : 'sem orçamento registrado'}
+          titulo={orc.compartilhado ? 'Orçamento de campanha (CBO): é dividido entre os anúncios da campanha.' : 'Orçamento do conjunto (ABO).'}
+        />
+        <Kpi
+          rotulo="Última alteração"
+          valor={orc.ultima ? relativo(orc.ultima.quando) : '—'}
+          detalhe={orc.ultima ? <>{textoMarco(orc.ultima)} · {orc.ultima.objeto_nome}{orc.ultimoOrcamento && orc.ultimoOrcamento !== orc.ultima && <><br />orçamento: {textoMarco(orc.ultimoOrcamento)} {relativo(orc.ultimoOrcamento.quando)}</>}</> : 'nenhuma mudança registrada'}
+          titulo={orc.ultima ? fdh(orc.ultima.quando) : undefined}
+        />
         <Kpi rotulo="Investimento" valor={brl0(ind.invest)} />
         <Kpi rotulo="Lucro" valor={<span className={ind.lucro >= 0 ? 'bom' : 'mau'}>{brl0(ind.lucro)}</span>} detalhe={`margem ${pct(ind.margem)}`} />
         <Kpi rotulo="ROI" valor={<span className={ind.roi != null && ind.roi >= meta.roi ? 'bom' : ind.roi != null && ind.roi < 1 ? 'mau' : ''}>{x2(ind.roi)}</span>} detalhe={`meta ${x2(meta.roi)} · ROAS ${x2(ind.roas)}`} />
