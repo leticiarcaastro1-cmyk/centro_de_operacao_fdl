@@ -223,7 +223,6 @@ export function Moldura({ children }: { children: React.ReactNode }) {
         { href: '/sinais', rotulo: 'Sinais do dia', badge: b(criticos, 'verm', 'Itens para agir agora') },
         { href: '/campanhas', rotulo: 'Campanhas' },
         { href: '/marcos', rotulo: 'Marcos' },
-        { href: '/comparativo', rotulo: 'FDL × Letrix' },
       ],
     },
     {

@@ -19,7 +19,6 @@ const PRONTOS: Pronto[] = [
   { id: 'so-front', nome: 'Só o Fórmula, sem nenhum complemento', para: 'Primeira oferta pós-compra: NeuroFoco, Escrita, Aulinhas', f: { comprou: [FDL], naoComprou: ['Aulinhas Animadas', 'Histórias Infantis', 'Fórmula da Escrita', 'NeuroFoco', 'Uno da Matemática'] } },
   { id: 'sem-neuro', nome: 'Fórmula sem NeuroFoco', para: 'Oferecer o NeuroFoco pelo app ou WhatsApp', f: { comprou: [FDL], naoComprou: ['NeuroFoco'] } },
   { id: 'sem-escrita', nome: 'Fórmula sem Fórmula da Escrita', para: 'Próximo passo natural depois da leitura', f: { comprou: [FDL], naoComprou: ['Fórmula da Escrita'] } },
-  { id: 'sem-letrix', nome: 'Fórmula sem Letrix', para: 'Venda cruzada para o mesmo público', f: { comprou: [FDL], naoComprou: ['Letrix'] } },
   { id: 'novos7', nome: 'Compraram nos últimos 7 dias', para: 'Boas-vindas e primeiros resultados', f: { desde: 7 } },
   { id: 'parados30', nome: 'Compraram há 30+ dias e nada depois', para: 'Reativar com oferta nova', f: { ate: 30, semRecompraDias: 30 } },
   { id: 'melhores', nome: 'Os 10% que mais gastaram', para: 'Pré-venda do produto de ticket maior', f: { topo: true } },
