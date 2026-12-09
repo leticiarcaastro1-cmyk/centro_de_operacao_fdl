@@ -7,6 +7,7 @@ import { brl, brl0, diasEntre, fd, fdc, fdh, hojeSP, hora, int, pct, somaDias, x
 import { BarrasH, Colunas, LinhaTempo } from '@/components/Graficos';
 import { Cobertura, Kpi, SeletorPeriodo, SeloChip } from '@/components/Pecas';
 import { MetaMes } from '@/components/MetaMes';
+import { useLtv } from '@/lib/ltv';
 import { TIPOS_MARCO } from '@/lib/types';
 
 export default function VisaoGeral() {
@@ -77,6 +78,7 @@ export default function VisaoGeral() {
         <Kpi rotulo="CPA por comprador" valor={brl(ind.cpaComprador)}
           detalhe={<>meta <b>{brl(meta.cpa)}</b> · empate {brl(eq.cpaEq)} {ind.cpaComprador != null && meta.cpa != null && <span className={ind.cpaComprador <= meta.cpa ? 'bom' : ''}>{ind.cpaComprador <= meta.cpa ? '▲' : ''}</span>}</>}
           titulo="Investimento ÷ compradores do produto principal. A Utmify conta cada order bump como uma venda; aqui conta pessoas. Meta = CPA que entrega o ROI meta." />
+        <KpiLtv />
         <Kpi rotulo="Compradores" valor={int(ind.compradores)} detalhe={`${int(s.vendas)} itens vendidos · ${x2(1 + (ind.extrasPorComprador ?? 0))} por pessoa`} />
         <Kpi rotulo="Ticket por comprador" valor={brl(ind.ticketComprador)} detalhe="bruto, com bumps" />
         <Kpi rotulo="Pix / vendas pendentes" valor={brl0(ind.receitaPend)} detalhe={`${int(ind.pendentes)} pedidos aguardando`} />
@@ -329,5 +331,21 @@ function GraficoEvolucao({ p, de }: { p: Periodo; de: string }) {
           : 'Vendas atribuídas aos anúncios, dia a dia. Lucro = faturamento líquido − investimento. Dias sem ponto ainda não foram carregados.'}
       </p>
     </div>
+  );
+}
+
+/* ---------- LTV/CAC dos últimos 30 dias (meta configurável, padrão 5) ---------- */
+function KpiLtv() {
+  const l = useLtv(30);
+  const r = l.carregando || !l.p ? null : (l as any);
+  return (
+    <Link href="/ltv" className="kpi-link" title="LTV: receita líquida por cliente novo (Kiwify, todas as compras dele). CAC: anúncios + imposto do Meta ÷ clientes novos. Últimos 30 dias.">
+      <Kpi
+        rotulo="LTV/CAC · 30 dias"
+        classe="destaque"
+        valor={<span className={r?.razao == null ? '' : r.razao >= r.meta ? 'bom' : r.razao < 1 ? 'mau' : ''}>{r ? x2(r.razao) : '…'}</span>}
+        detalhe={r ? <>LTV {brl(r.ltv)} ÷ CAC {brl(r.cac)} · meta {x2(r.meta)}</> : l.erro ? 'sem dados da Kiwify' : 'calculando…'}
+      />
+    </Link>
   );
 }

@@ -458,3 +458,6 @@ dialog.modal { background: var(--sup); color: var(--tinta); }
 .passos { margin: 0 0 8px; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; }
 .passos code, .sub-pagina code { background: var(--sup3); border: 1px solid var(--borda); border-radius: 4px; padding: 1px 5px; font-size: 12.5px; }
 .msg-previa { margin-top: 6px; background: var(--sup3); border: 1px solid var(--borda); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; max-width: 360px; white-space: normal; }
+.kpi-link { text-decoration: none; color: inherit; display: block; }
+.kpi-link .kpi { height: 100%; }
+.kpi-link:hover .kpi { border-color: var(--borda2); }

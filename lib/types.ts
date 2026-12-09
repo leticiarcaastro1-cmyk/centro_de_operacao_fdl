@@ -101,6 +101,7 @@ export type Etiqueta = {
 export type Config = {
   produtos_front: string[];
   recup_pix_min?: number;
+  ltv_cac_meta?: number;
   cpa_front_alvo: number | null;
   roas_alvo: number | null;
   /** ROI (faturamento líquido ÷ investimento) considerado bom. 1,0 = empate. */

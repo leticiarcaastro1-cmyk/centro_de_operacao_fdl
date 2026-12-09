@@ -240,6 +240,7 @@ export function Moldura({ children }: { children: React.ReactNode }) {
       itens: [
         { href: '/financeiro', rotulo: 'Resultado do mês' },
         { href: '/financeiro/lancamentos', rotulo: 'Gastos fixos e variáveis' },
+        { href: '/ltv', rotulo: 'LTV e clientes' },
       ],
     },
     {
