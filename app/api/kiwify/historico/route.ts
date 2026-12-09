@@ -13,8 +13,13 @@ export const maxDuration = 60;
 const URL_SB = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const CHAVE = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY;
 // .trim(): um espaço ou quebra de linha colado junto invalida a chave
-const CID = process.env.KIWIFY_CLIENT_ID?.trim();
-const CSEC = process.env.KIWIFY_CLIENT_SECRET?.trim();
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ID_BRUTO = process.env.KIWIFY_CLIENT_ID?.trim();
+const SEGREDO_BRUTO = process.env.KIWIFY_CLIENT_SECRET?.trim();
+// o client ID da Kiwify é um UUID; se os dois valores foram colados trocados, destroca
+const trocados = !!ID_BRUTO && !!SEGREDO_BRUTO && !UUID.test(ID_BRUTO) && UUID.test(SEGREDO_BRUTO);
+const CID = trocados ? SEGREDO_BRUTO : ID_BRUTO;
+const CSEC = trocados ? ID_BRUTO : SEGREDO_BRUTO;
 const CONTA = process.env.KIWIFY_ACCOUNT_ID?.trim();
 const CAB = { Accept: 'application/json', 'User-Agent': 'CentralOperacoesMillenium/1.0 (+https://centrodeoperacaofdl.vercel.app)' };
 const API = 'https://public-api.kiwify.com/v1';
@@ -129,7 +134,7 @@ export async function GET(req: Request) {
         configurado, status: r.status, ms: Date.now() - t0, token_ok: !!j.access_token,
         servidor: r.headers.get('server'), tipo: r.headers.get('content-type'),
         motivo: j.access_token ? null : String(j.message || j.error_description || j.error || txt.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 200),
-        tamanhos: { client_id: CID!.length, client_secret: CSEC!.length, account_id: CONTA!.length },
+        tamanhos: { client_id: CID!.length, client_secret: CSEC!.length, account_id: CONTA!.length }, trocados,
       });
     } catch (e: any) {
       return json(200, { configurado, falha_de_rede: String(e?.cause?.code || e?.name || ''), mensagem: String(e?.message || e).slice(0, 200) });
