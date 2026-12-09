@@ -16,6 +16,21 @@ const ROT_CONTATO: Record<Contato['resultado'], string> = { contatado: 'Contatad
 type Per = 'hoje' | '7d' | '30d' | '90d';
 const DIAS: Record<Per, number> = { hoje: 0, '7d': 6, '30d': 29, '90d': 89 };
 
+// códigos de recusa da Kiwify em português (o que não estiver aqui aparece como veio)
+const MOTIVOS: Record<string, string> = {
+  refused_bank: 'Recusado pelo banco',
+  insufficient_funds: 'Saldo ou limite insuficiente',
+  multiple_created_order_cpf: 'Muitos pedidos no mesmo CPF (antifraude)',
+  duplicate_link_order_email: 'Pedido repetido no mesmo e-mail',
+  error_on_reveal: 'Erro ao processar o cartão',
+  pix_not_paid_in_24hrs: 'Pix não pago em 24h',
+  expired_card: 'Cartão vencido',
+  invalid_card: 'Cartão inválido',
+  invalid_cvv: 'Código de segurança inválido',
+  high_risk: 'Risco alto (antifraude)',
+  do_not_honor: 'Recusado pelo banco',
+};
+const motivo = (m: string | null) => (m ? MOTIVOS[m] ?? m.replace(/_/g, ' ') : null);
 const diaSP = (iso: string) => new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 const whats = (tel: string | null, nome: string | null, produto: string | null) => {
   if (!tel) return null;
@@ -90,7 +105,7 @@ export default function Recuperacao() {
     const pix = P.filter((x) => x.metodo === 'pix');
     const pixPago = pix.filter((x) => x.status === 'paid' || x.status === 'refunded' || x.status === 'chargedback');
     const motivos = new Map<string, number>();
-    for (const x of recus) motivos.set(x.motivo_recusa || '(sem motivo informado)', (motivos.get(x.motivo_recusa || '(sem motivo informado)') ?? 0) + 1);
+    for (const x of recus) { const m = motivo(x.motivo_recusa) || '(sem motivo informado)'; motivos.set(m, (motivos.get(m) ?? 0) + 1); }
 
     // por cliente: tentativas e se acabou comprando
     const compradoPor = new Map<string, Set<string>>(); // email -> produtos pagos (30 dias inteiros, para não cobrar quem já comprou)
@@ -120,7 +135,7 @@ export default function Recuperacao() {
         cur.nome = cur.nome ?? x.nome;
       } else itens.set(ch, { ...x, chave: ch, tentativas: 1, contato: ultimoContato.get(email) ?? null });
     };
-    for (const x of recus) if (x.email) por(x.email, x.produto, { email: x.email, nome: x.nome, telefone: x.telefone, produto: x.produto, motivo: `Cartão recusado${x.motivo_recusa ? ': ' + x.motivo_recusa : ''}`, valor: x.valor, quando: x.criado_em! });
+    for (const x of recus) if (x.email) por(x.email, x.produto, { email: x.email, nome: x.nome, telefone: x.telefone, produto: x.produto, motivo: `Cartão recusado${x.motivo_recusa ? ': ' + motivo(x.motivo_recusa) : ''}`, valor: x.valor, quando: x.criado_em! });
     for (const x of pix) if (x.email && x.status === 'waiting_payment' && agora - new Date(x.criado_em!).getTime() > 30 * 60000)
       por(x.email, x.produto, { email: x.email, nome: x.nome, telefone: x.telefone, produto: x.produto, motivo: 'Pix gerado e não pago', valor: x.valor, quando: x.criado_em! });
     for (const x of C) if (x.email) por(x.email, x.produto, { email: x.email, nome: x.nome, telefone: x.telefone, produto: x.produto, motivo: 'Carrinho abandonado', valor: null, quando: x.recebido_em });
@@ -217,7 +232,7 @@ export default function Recuperacao() {
           <div className="card-cab"><h2>Motivos de recusa do cartão</h2><span className="mut pequeno">{int(a.recus)} recusas</span></div>
           {a.motivos.length ? <BarrasH itens={a.motivos.map(([rotulo, valor]) => ({ rotulo, valor }))} fmt={(v) => int(v)} /> : <p className="mut pequeno">Nenhuma recusa no período.</p>}
           <p className="mut pequeno">
-            Dica: recusa por saldo ou limite costuma se resolver oferecendo Pix; recusa por suspeita de fraude ou dados incorretos pede revisão dos dados com o cliente.
+            Dica: “recusado pelo banco” e “saldo ou limite” costumam se resolver oferecendo Pix ou outro cartão; bloqueio por muitos pedidos no mesmo CPF é antifraude da Kiwify e pede contato direto com o cliente.
           </p>
         </div>
       </div>

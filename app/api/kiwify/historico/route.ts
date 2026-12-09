@@ -63,7 +63,9 @@ async function token() {
 const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function pagina(de: string, ate: string, n: number, formato: 'dia' | 'iso') {
-  const fmt = (d: string, fim: boolean) => (formato === 'dia' ? d : `${d}T${fim ? '23:59:59.999' : '00:00:00.000'}-03:00`);
+  // a data final da Kiwify não inclui o próprio dia: pede até o dia seguinte para trazer o dia de hoje inteiro
+  const mais1 = (d: string) => new Date(new Date(d + 'T12:00:00Z').getTime() + 864e5).toISOString().slice(0, 10);
+  const fmt = (d: string, fim: boolean) => (formato === 'dia' ? (fim ? mais1(d) : d) : `${d}T${fim ? '23:59:59.999' : '00:00:00.000'}-03:00`);
   const q = new URLSearchParams({ start_date: fmt(de, false), end_date: fmt(ate, true), page_size: String(POR_PAGINA), page_number: String(n), view_full_sale_details: 'true' });
   for (let tentativa = 0; tentativa < 4; tentativa++) {
     const r = await fetch(`${API}/sales?${q}`, { headers: { ...CAB, Authorization: `Bearer ${await token()}`, 'x-kiwify-account-id': CONTA! }, cache: 'no-store' });
