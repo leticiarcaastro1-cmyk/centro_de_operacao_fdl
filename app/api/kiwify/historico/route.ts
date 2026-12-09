@@ -12,9 +12,11 @@ export const maxDuration = 60;
 
 const URL_SB = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const CHAVE = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY;
-const CID = process.env.KIWIFY_CLIENT_ID;
-const CSEC = process.env.KIWIFY_CLIENT_SECRET;
-const CONTA = process.env.KIWIFY_ACCOUNT_ID;
+// .trim(): um espaço ou quebra de linha colado junto invalida a chave
+const CID = process.env.KIWIFY_CLIENT_ID?.trim();
+const CSEC = process.env.KIWIFY_CLIENT_SECRET?.trim();
+const CONTA = process.env.KIWIFY_ACCOUNT_ID?.trim();
+const CAB = { Accept: 'application/json', 'User-Agent': 'CentralOperacoesMillenium/1.0 (+https://centrodeoperacaofdl.vercel.app)' };
 const API = 'https://public-api.kiwify.com/v1';
 const POR_PAGINA = 100;
 const PAGINAS_POR_CHAMADA = 8;
@@ -22,16 +24,34 @@ const PAGINAS_POR_CHAMADA = 8;
 const json = (status: number, body: unknown) => NextResponse.json(body, { status });
 let tokenCache: { t: string; ate: number } | null = null;
 
+/** Pede o token; devolve o motivo exato quando a Kiwify recusa (sem expor as chaves). */
+async function pedirToken(): Promise<{ ok: true; t: string; exp: number } | { ok: false; status: number; motivo: string }> {
+  for (let tentativa = 0; tentativa < 3; tentativa++) {
+    const r = await fetch(`${API}/oauth/token`, {
+      method: 'POST',
+      headers: { ...CAB, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ client_id: CID!, client_secret: CSEC! }).toString(),
+      cache: 'no-store',
+    });
+    const txt = await r.text();
+    let j: any = {};
+    try { j = JSON.parse(txt); } catch {}
+    if (r.ok && j.access_token) return { ok: true, t: j.access_token, exp: Number(j.expires_in) || 3600 };
+    if (r.status >= 500 || r.status === 429) { await espera(2500 * (tentativa + 1)); if (tentativa < 2) continue; }
+    const motivo = String(j.message || j.error_description || j.error || txt.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 180);
+    return { ok: false, status: r.status, motivo };
+  }
+  return { ok: false, status: 0, motivo: 'sem resposta' };
+}
+
 async function token() {
   if (tokenCache && tokenCache.ate > Date.now() + 60_000) return tokenCache.t;
-  const r = await fetch(`${API}/oauth/token`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ client_id: CID!, client_secret: CSEC! }),
-  });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok || !j.access_token) throw new Error(`Kiwify recusou as credenciais da API (${r.status}). Confira client ID, client secret e account ID.`);
-  tokenCache = { t: j.access_token, ate: Date.now() + (Number(j.expires_in) || 3600) * 1000 };
+  const r = await pedirToken();
+  if (!r.ok) {
+    const dica = r.status === 401 || r.status === 400 || r.status === 403 ? ' Confira client ID e client secret na Vercel.' : r.status >= 500 ? ' É erro do lado da Kiwify; tente de novo em alguns minutos.' : '';
+    throw new Error(`Kiwify não liberou o acesso à API (${r.status}: ${r.motivo || 'sem mensagem'}).${dica}`);
+  }
+  tokenCache = { t: r.t, ate: Date.now() + r.exp * 1000 };
   return tokenCache.t;
 }
 
@@ -41,8 +61,8 @@ async function pagina(de: string, ate: string, n: number, formato: 'dia' | 'iso'
   const fmt = (d: string, fim: boolean) => (formato === 'dia' ? d : `${d}T${fim ? '23:59:59.999' : '00:00:00.000'}-03:00`);
   const q = new URLSearchParams({ start_date: fmt(de, false), end_date: fmt(ate, true), page_size: String(POR_PAGINA), page_number: String(n), view_full_sale_details: 'true' });
   for (let tentativa = 0; tentativa < 4; tentativa++) {
-    const r = await fetch(`${API}/sales?${q}`, { headers: { Authorization: `Bearer ${await token()}`, 'x-kiwify-account-id': CONTA! } });
-    if (r.status === 429) { await espera(8000 * (tentativa + 1)); continue; }
+    const r = await fetch(`${API}/sales?${q}`, { headers: { ...CAB, Authorization: `Bearer ${await token()}`, 'x-kiwify-account-id': CONTA! }, cache: 'no-store' });
+    if (r.status === 429 || r.status >= 500) { await espera(4000 * (tentativa + 1)); continue; }
     const j = await r.json().catch(() => ({}));
     if (!r.ok) return { ok: false as const, status: r.status, erro: j?.message || j?.error || JSON.stringify(j).slice(0, 200) };
     return { ok: true as const, dados: (j.data ?? []) as unknown[], total: Number(j.pagination?.count ?? 0) };
@@ -89,6 +109,12 @@ export async function POST(req: Request) {
   return json(200, { fim: false, proxima: n, gravados, total, formato });
 }
 
-export async function GET() {
-  return json(200, { configurado: !!(CID && CSEC && CONTA && CHAVE) });
+export async function GET(req: Request) {
+  const configurado = !!(CID && CSEC && CONTA && CHAVE);
+  // ?teste=1: testa só a troca das chaves por um token (não mostra chave nenhuma nem dado de venda)
+  if (configurado && new URL(req.url).searchParams.get('teste')) {
+    const r = await pedirToken();
+    return json(200, { configurado, token: r.ok ? 'ok' : { status: r.status, motivo: r.motivo }, tamanhos: { client_id: CID!.length, client_secret: CSEC!.length, account_id: CONTA!.length } });
+  }
+  return json(200, { configurado });
 }

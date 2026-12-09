@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
 
 const URL_SB = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const CHAVE = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY;
-const TOKEN = process.env.KIWIFY_WEBHOOK_TOKEN;
+const TOKEN = process.env.KIWIFY_WEBHOOK_TOKEN?.trim();
 
 const json = (status: number, body: unknown) => NextResponse.json(body, { status });
 
