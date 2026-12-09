@@ -1,0 +1,94 @@
+import { NextResponse } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
+
+/*
+ * Busca o histórico de vendas na API pública da Kiwify e grava no banco (só administradores).
+ * Vai em lotes de páginas: o navegador chama de novo com a próxima página até terminar.
+ * Variáveis na Vercel: KIWIFY_CLIENT_ID, KIWIFY_CLIENT_SECRET, KIWIFY_ACCOUNT_ID (Kiwify → Apps → API → Criar API Key).
+ */
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
+
+const URL_SB = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const CHAVE = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY;
+const CID = process.env.KIWIFY_CLIENT_ID;
+const CSEC = process.env.KIWIFY_CLIENT_SECRET;
+const CONTA = process.env.KIWIFY_ACCOUNT_ID;
+const API = 'https://public-api.kiwify.com/v1';
+const POR_PAGINA = 100;
+const PAGINAS_POR_CHAMADA = 8;
+
+const json = (status: number, body: unknown) => NextResponse.json(body, { status });
+let tokenCache: { t: string; ate: number } | null = null;
+
+async function token() {
+  if (tokenCache && tokenCache.ate > Date.now() + 60_000) return tokenCache.t;
+  const r = await fetch(`${API}/oauth/token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: CID!, client_secret: CSEC! }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.access_token) throw new Error(`Kiwify recusou as credenciais da API (${r.status}). Confira client ID, client secret e account ID.`);
+  tokenCache = { t: j.access_token, ate: Date.now() + (Number(j.expires_in) || 3600) * 1000 };
+  return tokenCache.t;
+}
+
+const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function pagina(de: string, ate: string, n: number, formato: 'dia' | 'iso') {
+  const fmt = (d: string, fim: boolean) => (formato === 'dia' ? d : `${d}T${fim ? '23:59:59.999' : '00:00:00.000'}-03:00`);
+  const q = new URLSearchParams({ start_date: fmt(de, false), end_date: fmt(ate, true), page_size: String(POR_PAGINA), page_number: String(n), view_full_sale_details: 'true' });
+  for (let tentativa = 0; tentativa < 4; tentativa++) {
+    const r = await fetch(`${API}/sales?${q}`, { headers: { Authorization: `Bearer ${await token()}`, 'x-kiwify-account-id': CONTA! } });
+    if (r.status === 429) { await espera(8000 * (tentativa + 1)); continue; }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return { ok: false as const, status: r.status, erro: j?.message || j?.error || JSON.stringify(j).slice(0, 200) };
+    return { ok: true as const, dados: (j.data ?? []) as unknown[], total: Number(j.pagination?.count ?? 0) };
+  }
+  return { ok: false as const, status: 429, erro: 'Limite de consultas da Kiwify (100 por minuto). Tente de novo em 1 minuto.' };
+}
+
+export async function POST(req: Request) {
+  if (!URL_SB || !CHAVE) return json(503, { erro: 'Falta SUPABASE_SERVICE_ROLE_KEY na Vercel.' });
+  if (!CID || !CSEC || !CONTA) return json(503, { erro: 'Faltam KIWIFY_CLIENT_ID, KIWIFY_CLIENT_SECRET e KIWIFY_ACCOUNT_ID na Vercel.', faltaConfig: true });
+  const sa = createClient(URL_SB, CHAVE, { auth: { persistSession: false, autoRefreshToken: false } });
+
+  // só administradores
+  const jwt = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  const { data: u } = await sa.auth.getUser(jwt);
+  if (!u?.user?.email) return json(401, { erro: 'Sessão inválida. Entre de novo.' });
+  const { data: adm } = await sa.rpc('email_eh_admin', { p_email: u.user.email });
+  if (!adm) return json(403, { erro: 'Só administradores podem buscar o histórico.' });
+
+  const b = await req.json().catch(() => ({}));
+  const de = String(b.de ?? ''), ate = String(b.ate ?? '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(de) || !/^\d{4}-\d{2}-\d{2}$/.test(ate)) return json(400, { erro: 'Datas inválidas.' });
+  let formato: 'dia' | 'iso' = b.formato === 'iso' ? 'iso' : 'dia';
+  let n = Math.max(1, Number(b.pagina) || 1);
+  let gravados = 0, total = Number(b.total) || 0;
+
+  try {
+    for (let i = 0; i < PAGINAS_POR_CHAMADA; i++) {
+      let r = await pagina(de, ate, n, formato);
+      if (!r.ok && r.status === 400 && formato === 'dia' && n === 1) { formato = 'iso'; r = await pagina(de, ate, n, formato); }
+      if (!r.ok) return json(502, { erro: `Kiwify respondeu ${r.status}: ${r.erro}`, pagina: n, gravados, formato });
+      total = r.total || total;
+      if (r.dados.length) {
+        const { data, error } = await sa.rpc('kiwify_importar', { p: r.dados });
+        if (error) return json(500, { erro: error.message, pagina: n, gravados, formato });
+        gravados += Number(data) || 0;
+      }
+      if (r.dados.length < POR_PAGINA) return json(200, { fim: true, gravados, total, formato });
+      n++;
+    }
+  } catch (e: any) {
+    return json(502, { erro: e.message, pagina: n, gravados, formato });
+  }
+  return json(200, { fim: false, proxima: n, gravados, total, formato });
+}
+
+export async function GET() {
+  return json(200, { configurado: !!(CID && CSEC && CONTA && CHAVE) });
+}
