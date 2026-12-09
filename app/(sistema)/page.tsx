@@ -9,6 +9,7 @@ import { Cobertura, Kpi, SeletorPeriodo, SeloChip } from '@/components/Pecas';
 import { MetaMes } from '@/components/MetaMes';
 import { useLtv } from '@/lib/ltv';
 import { TIPOS_MARCO } from '@/lib/types';
+import { textoMarco } from '@/lib/orcamento';
 
 export default function VisaoGeral() {
   const base = useBase();
@@ -66,48 +67,28 @@ export default function VisaoGeral() {
       </div>
       <Cobertura {...per} />
 
-      <div className="kpis">
-        <Kpi rotulo="Investimento" valor={brl0(ind.invest)} detalhe={per.diasTotal > 1 ? `${brl0(ind.invest / Math.max(1, per.diasCom))} por dia` : undefined} />
-        <Kpi rotulo="Faturamento bruto" valor={brl0(ind.receitaBruta)} detalhe={`líquido ${brl0(ind.receitaLiq)} · ROAS ${x2(ind.roas)}`} />
+      <div className="kpis kpis-principais">
         <Kpi rotulo="Lucro dos anúncios" valor={<span className={ind.lucro >= 0 ? 'bom' : 'mau'}>{brl0(ind.lucro)}</span>} classe="destaque"
           detalhe={<>margem {pct(ind.margem)}{r?.analytics && resumo?.chave === (chaveResumo ?? '') && <><br />operação toda na Utmify: <b>{brl0(r.analytics.lucro / 100)}</b></>}</>}
           titulo="Lucro das vendas atribuídas aos anúncios. O painel da Utmify soma também as vendas sem rastreio (orgânico, link da bio), por isso o total dela é maior." />
         <Kpi rotulo="ROI" valor={<span className={ind.roi == null ? '' : ind.roi >= meta.roi ? 'bom' : ind.roi < 1 ? 'mau' : ''}>{x2(ind.roi)}</span>} classe="destaque"
           detalhe={<>meta <b>{r2(meta.roi)}</b> · empate 1,00 {ind.roi != null && <span className={ind.roi >= meta.roi ? 'bom' : ind.roi < 1 ? 'mau' : ''}>{ind.roi >= meta.roi ? '▲ na meta' : ind.roi >= 1 ? '◐ lucro abaixo da meta' : '▼ prejuízo'}</span>}{r?.analytics && resumo?.chave === (chaveResumo ?? '') && <><br />operação toda na Utmify: <b>{x2(r.analytics.roi)}</b></>}</>}
           titulo="Faturamento líquido ÷ investimento (mesma conta da Utmify). 1,00 = empate; a meta é configurável em Metas." />
+        <KpiLtv />
+        <Kpi rotulo="Faturamento bruto" valor={brl0(ind.receitaBruta)} detalhe={`líquido ${brl0(ind.receitaLiq)} · ROAS ${x2(ind.roas)}`} />
+      </div>
+      <div className="kpis kpis-faixa">
+        <Kpi rotulo="Investimento" valor={brl0(ind.invest)} detalhe={per.diasTotal > 1 ? `${brl0(ind.invest / Math.max(1, per.diasCom))} por dia` : undefined} />
         <Kpi rotulo="CPA por comprador" valor={brl(ind.cpaComprador)}
           detalhe={<>meta <b>{brl(meta.cpa)}</b> · empate {brl(eq.cpaEq)} {ind.cpaComprador != null && meta.cpa != null && <span className={ind.cpaComprador <= meta.cpa ? 'bom' : ''}>{ind.cpaComprador <= meta.cpa ? '▲' : ''}</span>}</>}
           titulo="Investimento ÷ compradores do produto principal. A Utmify conta cada order bump como uma venda; aqui conta pessoas. Meta = CPA que entrega o ROI meta." />
-        <KpiLtv />
         <Kpi rotulo="Compradores" valor={int(ind.compradores)} detalhe={`${int(s.vendas)} itens vendidos · ${x2(1 + (ind.extrasPorComprador ?? 0))} por pessoa`} />
         <Kpi rotulo="Ticket por comprador" valor={brl(ind.ticketComprador)} detalhe="bruto, com bumps" />
         <Kpi rotulo="Pix / vendas pendentes" valor={brl0(ind.receitaPend)} detalhe={`${int(ind.pendentes)} pedidos aguardando`} />
       </div>
 
-      <div className="card" style={{ marginBottom: 14 }}>
-        <div className="card-cab">
-          <h2>Funil do período</h2>
-          <span className="mut pequeno">referência: {base.ref.rotulo}</span>
-        </div>
-        <div className="funil">
-          {etapas.map((e, i) => {
-            const refv = typeof e.ref === 'number' ? e.ref : null;
-            const cls = e.taxa != null && refv ? (e.taxa < refv * 0.85 ? 'mau' : e.taxa > refv * 1.15 ? 'bom' : '') : '';
-            return (
-              <div key={i} className={`etapa-funil ${cls}`}>
-                <div className="t">{e.t}</div>
-                <div className="n">{int(e.n)}</div>
-                <div className="taxa">
-                  {e.taxa != null ? <>{e.rt} <b>{i === 5 ? x2(e.taxa) : pct(e.taxa)}</b></> : e.rt}
-                </div>
-                <div className="ref">{typeof e.ref === 'string' ? e.ref : refv != null ? `ref.: ${i === 5 ? x2(refv) : pct(refv)}` : ''}</div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
       <div style={{ marginBottom: 14 }}><MetaMes /></div>
+
 
       <div className="grade g21" style={{ marginBottom: 14 }}>
         <GraficoEvolucao p={p} de={per.de} />
@@ -131,6 +112,29 @@ export default function VisaoGeral() {
             </table>
           ) : <p className="vazio">Sem vendas no período.</p>}
           <p className="mut pequeno" style={{ marginBottom: 0 }}>Take rate = quantos compradores levaram o bump. Só vendas atribuídas a anúncios.</p>
+        </div>
+      </div>
+
+      <div className="card" style={{ marginBottom: 14 }}>
+        <div className="card-cab">
+          <h2>Funil do período</h2>
+          <span className="mut pequeno">referência: {base.ref.rotulo}</span>
+        </div>
+        <div className="funil">
+          {etapas.map((e, i) => {
+            const refv = typeof e.ref === 'number' ? e.ref : null;
+            const cls = e.taxa != null && refv ? (e.taxa < refv * 0.85 ? 'mau' : e.taxa > refv * 1.15 ? 'bom' : '') : '';
+            return (
+              <div key={i} className={`etapa-funil ${cls}`}>
+                <div className="t">{e.t}</div>
+                <div className="n">{int(e.n)}</div>
+                <div className="taxa">
+                  {e.taxa != null ? <>{e.rt} <b>{i === 5 ? x2(e.taxa) : pct(e.taxa)}</b></> : e.rt}
+                </div>
+                <div className="ref">{typeof e.ref === 'string' ? e.ref : refv != null ? `ref.: ${i === 5 ? x2(refv) : pct(refv)}` : ''}</div>
+              </div>
+            );
+          })}
         </div>
       </div>
 
@@ -218,7 +222,7 @@ export default function VisaoGeral() {
                   <tr key={m.id}>
                     <td className="mut" style={{ whiteSpace: 'nowrap' }}>{m.origem === 'manual' ? fdh(m.quando) : fdc(m.data)}</td>
                     <td><span className="chip">{TIPOS_MARCO[m.tipo]}</span></td>
-                    <td className="nome">{m.texto} · <span className="mut">{m.objeto_nome}</span></td>
+                    <td className="nome" title={`${m.texto ?? ''}${m.objeto_nome ? `\n${m.objeto_nome}` : ''}`}>{textoMarco(m)}{m.objeto_nome && <div className="mut pequeno corta">{m.objeto_nome}</div>}</td>
                   </tr>
                 ))}
               </tbody>

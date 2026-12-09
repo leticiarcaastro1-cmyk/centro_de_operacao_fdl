@@ -1,4 +1,5 @@
 'use client';
+import { Logo } from '@/components/Icones';
 import Link from 'next/link';
 import { useState } from 'react';
 import { configurado, sb } from '@/lib/supabase';
@@ -19,8 +20,11 @@ export default function SolicitarAcesso() {
       {enviado ? (
         <div className="login-caixa">
           <div className="login-marca">
-            <span>Central de Operações Millenium</span>
+            <Logo tam={44} />
+            <div>
+            <span>Central Millenium</span>
             <h1>Pedido enviado</h1>
+            </div>
           </div>
           <p style={{ margin: 0 }}>
             Seu pedido de acesso foi para a responsável pelo sistema. Quando for aprovado, você recebe dela o link, o e-mail
@@ -52,8 +56,11 @@ export default function SolicitarAcesso() {
           }}
         >
           <div className="login-marca">
-            <span>Central de Operações Millenium</span>
+            <Logo tam={44} />
+            <div>
+            <span>Central Millenium</span>
             <h1>Solicitar acesso</h1>
+            </div>
           </div>
           <label className="campo">
             Nome completo

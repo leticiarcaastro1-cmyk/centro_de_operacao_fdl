@@ -1,4 +1,5 @@
 'use client';
+import { Logo } from '@/components/Icones';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -45,8 +46,11 @@ export default function Login() {
         }}
       >
         <div className="login-marca">
-          <span>Fórmula da Leitura · Letrix</span>
-          <h1>Central de Operações Millenium</h1>
+          <Logo tam={44} />
+          <div>
+            <span>Operação Millenium</span>
+            <h1>Central Millenium</h1>
+          </div>
         </div>
         <label className="campo">
           E-mail

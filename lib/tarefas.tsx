@@ -193,7 +193,7 @@ export function useNotificacoes(uid: string | undefined) {
         // aviso do navegador quando a aba não está aberta na frente
         if (p.eventType === 'INSERT' && typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.visibilityState !== 'visible') {
           try {
-            const n = new Notification(p.new.de_nome ? `${p.new.de_nome}` : 'Central de Operações', { body: p.new.texto, tag: p.new.id });
+            const n = new Notification(p.new.de_nome ? `${p.new.de_nome}` : 'Central Millenium', { body: p.new.texto, tag: p.new.id });
             n.onclick = () => {
               window.focus();
               if (p.new.link) window.location.href = p.new.link;

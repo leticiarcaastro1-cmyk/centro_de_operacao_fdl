@@ -81,11 +81,11 @@ export default function Criativos() {
         <SeletorPeriodo valor={p} onChange={setP} />
       </div>
 
-      <div className="barra">
+      <div className="barra barra-selos">
         {(Object.keys(SELOS) as Selo[]).sort((a, b) => SELOS[a].ordem - SELOS[b].ordem).map((s) => (
-          <button key={s} className={`chip selo-${s}`} style={{ cursor: 'pointer', outline: filtroSelo === s ? '2px solid var(--ink)' : undefined, padding: '5px 10px' }}
+          <button key={s} className={`chip filtro-selo selo-${s} ${filtroSelo === s ? 'on' : ''}`} aria-pressed={filtroSelo === s}
             onClick={() => setFiltroSelo((f) => (f === s ? '' : s))} title="Filtrar">
-            <i className="ico">{SELOS[s].ico}</i> {SELOS[s].rotulo}: {contagem[s] ?? 0}
+            <i className="ico">{SELOS[s].ico}</i> {SELOS[s].rotulo} <b>{contagem[s] ?? 0}</b>
           </button>
         ))}
       </div>
@@ -96,14 +96,14 @@ export default function Criativos() {
           {contas.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
         </select>
         <label className="check"><input type="checkbox" checked={soAtivos} onChange={(e) => setSoAtivos(e.target.checked)} /> Só no ar</label>
-        <span className="mut pequeno">
+        <span className="mut pequeno ref-linha">
           Referência ({base.ref.rotulo}): gancho {pct(ref.hook, 0)} · CTR {pct(ref.ctr, 2)} · página→checkout {pct(ref.taxaIc, 0)} · checkout→compra {pct(ref.convCheckout, 0)}
         </span>
       </div>
       <Cobertura {...per} />
 
       <div className="card scroll" style={{ padding: 0 }}>
-        <table className="tabela">
+        <table className="tabela fixa1 compacta">
           <thead>
             <tr>
               <th>Criativo</th>
@@ -137,13 +137,13 @@ export default function Criativos() {
                   </div>
                 </td>
                 <td><SeloChip selo={c.sl.selo} motivo={c.sl.motivo} pausado={c.ativos === 0} /></td>
-                <td className="pequeno" title={c.gar?.problema}>{c.gar ? c.gar.rotulo.split(' (')[0] : <span className="mut">—</span>}</td>
+                <td className="pequeno nowrap" title={c.gar?.problema}>{c.gar ? c.gar.rotulo.split(' (')[0] : <span className="mut">—</span>}</td>
                 <td className="num" title={c.orc.fontes.map((f) => `${f.nivel === 'adset' ? 'Conjunto' : 'Campanha (CBO)'} ${f.nome}: ${brl0(f.valor)}`).join('\n')}>
                   {c.orc.total != null ? brl0(c.orc.total) : <span className="mut">—</span>}
                   {c.orc.compartilhado && <div className="mut pequeno">CBO</div>}
                 </td>
-                <td className="pequeno" style={{ minWidth: 150 }} title={c.orc.ultima ? `${fdh(c.orc.ultima.quando)} · ${c.orc.ultima.objeto_nome ?? ''}\n${c.orc.ultima.texto ?? ''}` : undefined}>
-                  {c.orc.ultima ? <>{textoMarco(c.orc.ultima)}<div className="mut">{relativo(c.orc.ultima.quando)}</div></> : <span className="mut">—</span>}
+                <td className="pequeno" title={c.orc.ultima ? `${fdh(c.orc.ultima.quando)} · ${c.orc.ultima.objeto_nome ?? ''}\n${c.orc.ultima.texto ?? ''}` : undefined}>
+                  {c.orc.ultima ? <><div className="corta" style={{ maxWidth: 170 }}>{textoMarco(c.orc.ultima)}</div><div className="mut">{relativo(c.orc.ultima.quando)}</div></> : <span className="mut">—</span>}
                 </td>
                 <td className="num">{brl0(c.ind.invest)}</td>
                 <td className={`num ${c.ind.lucro >= 0 ? 'bom' : 'mau'}`}>{brl0(c.ind.lucro)}</td>

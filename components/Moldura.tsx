@@ -5,11 +5,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from './Auth';
 import { Modal, useToast } from './ui';
 import { BotaoTema } from './Tema';
+import { Icone, Logo } from './Icones';
 import { useSolicitacoes } from '@/lib/acessos';
 import { useBase, useNovidadesEsteira, useUltimaAtualizacao } from '@/lib/dados';
 import { calcularSinais } from '@/lib/sinais';
 import { situacaoPrazo, useNotificacoes, useTarefas } from '@/lib/tarefas';
 import { relativo } from '@/lib/format';
+import type { Notificacao } from '@/lib/types';
 
 /* ---------- Avatar com iniciais ---------- */
 export function Avatar({ nome, tam = 24, titulo }: { nome: string | null | undefined; tam?: number; titulo?: string }) {
@@ -24,8 +26,9 @@ export function Avatar({ nome, tam = 24, titulo }: { nome: string | null | undef
   );
 }
 
-type Item = { href: string; rotulo: string; ativoEm?: string[]; badge?: React.ReactNode; admin?: boolean };
-type Grupo = { nome: string; itens: Item[] };
+type Badge = { n: number; cls?: string; t?: string } | null;
+type Aba = { href: string; rotulo: string; ativoEm?: string[]; badge?: Badge; admin?: boolean };
+type Secao = { nome: string; icone: string; abas: Aba[] };
 
 /* ---------- Seletor de projeto (setinha no nome) ---------- */
 function SeletorProjeto() {
@@ -41,11 +44,15 @@ function SeletorProjeto() {
   return (
     <div className="seletor-proj" ref={ref}>
       <button type="button" className="sp-botao" onClick={() => setAberto((a) => !a)} aria-expanded={aberto} aria-haspopup="listbox">
-        <span className="sp-nome">
-          Central de Operações <b>Millenium</b>
+        <span className="sp-marca">
+          <Logo tam={34} />
+          <span className="sp-nome">
+            Central
+            <b>Millenium</b>
+          </span>
         </span>
         <span className="sp-proj">
-          {projeto ? projeto.nome : 'Geral · todos os projetos'} <i aria-hidden>▾</i>
+          {projeto ? projeto.nome : 'Geral · todos os projetos'} <Icone nome="seta" tam={13} />
         </span>
       </button>
       {aberto && (
@@ -72,6 +79,25 @@ function SeletorProjeto() {
 }
 
 /* ---------- Sino de avisos + recados ---------- */
+const ICONE_AVISO: Record<string, string> = { recado: 'recado', tarefa: 'tarefa', prazo: 'prazo', mencao: 'mencao', comentario: 'comentario', esteira: 'criativo', manha: 'manha', aviso: 'aviso' };
+const NOME_TIPO: Record<string, string> = { recado: 'Recado', tarefa: 'Tarefa', prazo: 'Prazo', mencao: 'Menção', comentario: 'Comentário', esteira: 'Esteira', manha: 'Resumo da manhã', aviso: 'Aviso' };
+const diaSP = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+
+function agruparPorDia(lista: Notificacao[]) {
+  const hoje = diaSP(new Date().toISOString());
+  const ontem = diaSP(new Date(Date.now() - 86400000).toISOString());
+  const grupos: { titulo: string; itens: Notificacao[] }[] = [
+    { titulo: 'Hoje', itens: [] },
+    { titulo: 'Ontem', itens: [] },
+    { titulo: 'Anteriores', itens: [] },
+  ];
+  for (const n of lista) {
+    const d = diaSP(n.criado_em);
+    grupos[d === hoje ? 0 : d === ontem ? 1 : 2].itens.push(n);
+  }
+  return grupos.filter((g) => g.itens.length);
+}
+
 function Sino() {
   const { session } = useAuth();
   const uid = session?.user?.id;
@@ -93,56 +119,81 @@ function Sino() {
     document.addEventListener('mousedown', f);
     return () => document.removeEventListener('mousedown', f);
   }, []);
+  useEffect(() => setAberto(false), [path]);
   const outros = pessoas.filter((p) => p.id !== uid);
-  const ICONE: Record<string, string> = { recado: '✉', tarefa: '☑', prazo: '⏰', mencao: '@', comentario: '💬', esteira: '🎬', manha: '☀', aviso: '•' };
+  const grupos = agruparPorDia(lista);
 
   return (
     <div className="sino" ref={ref}>
-      <button type="button" className="sino-botao" onClick={() => setAberto((a) => !a)} aria-label={`Avisos${naoLidas ? `: ${naoLidas} não lidos` : ''}`}>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-          <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-        </svg>
+      <button type="button" className={`sino-botao ${aberto ? 'on' : ''}`} onClick={() => setAberto((a) => !a)} aria-label={`Avisos${naoLidas ? `: ${naoLidas} não lidos` : ''}`}>
+        <Icone nome="sino" tam={19} />
         {naoLidas > 0 && <span className="sino-n">{naoLidas > 99 ? '99+' : naoLidas}</span>}
       </button>
       {aberto && (
         <div className="sino-menu">
+          <div className="sino-topo">
+            <b>Notificações</b>
+            <button type="button" className="sino-fechar" onClick={() => setAberto(false)} aria-label="Fechar">×</button>
+          </div>
           <div className="sino-abas">
-            <button className={aba === 'avisos' ? 'on' : ''} onClick={() => setAba('avisos')}>Avisos{naoLidas ? ` (${naoLidas})` : ''}</button>
+            <button className={aba === 'avisos' ? 'on' : ''} onClick={() => setAba('avisos')}>
+              Avisos{naoLidas ? <span className="sino-cont">{naoLidas}</span> : null}
+            </button>
             <button className={aba === 'recado' ? 'on' : ''} onClick={() => setAba('recado')}>Mandar recado</button>
           </div>
           {aba === 'avisos' ? (
             <>
-              <div className="sino-acoes">
-                {naoLidas > 0 && <button className="link" onClick={() => marcar(lista.filter((n) => !n.lida).map((n) => n.id))}>Marcar tudo como lido</button>}
-                {perm === 'default' && (
-                  <button className="link" onClick={async () => setPerm(await Notification.requestPermission())}>Avisar também no navegador</button>
-                )}
-              </div>
+              {(naoLidas > 0 || perm === 'default') && (
+                <div className="sino-acoes">
+                  {naoLidas > 0 && (
+                    <button className="link" onClick={() => marcar(lista.filter((n) => !n.lida).map((n) => n.id))}>
+                      <Icone nome="check" tam={14} /> Marcar tudo como lido
+                    </button>
+                  )}
+                  {perm === 'default' && (
+                    <button className="link" onClick={async () => setPerm(await Notification.requestPermission())}>Avisar também no navegador</button>
+                  )}
+                </div>
+              )}
               <div className="sino-lista">
-                {lista.length === 0 && <p className="mut pequeno" style={{ padding: 14 }}>Nenhum aviso ainda. Aqui aparecem tarefas passadas para você, prazos, menções, recados e novidades da esteira.</p>}
-                {lista.map((n) => (
-                  <button
-                    key={n.id}
-                    className={`sino-item ${n.lida ? '' : 'nova'}`}
-                    onClick={() => {
-                      marcar([n.id]);
-                      if (n.link) {
-                        setAberto(false);
-                        router.push(n.link);
-                      }
-                    }}
-                  >
-                    <span className="sino-ico" aria-hidden>{ICONE[n.tipo] ?? '•'}</span>
-                    <span className="sino-txt">
-                      {n.tipo === 'recado' && <b>Recado de {n.de_nome}: </b>}
-                      {n.texto}
-                      <small>
-                        {n.tipo !== 'recado' && n.de_nome ? `${n.de_nome} · ` : ''}
-                        {relativo(n.criado_em)}
-                      </small>
-                    </span>
-                  </button>
+                {lista.length === 0 && (
+                  <div className="sino-vazio">
+                    <span className="sino-vazio-ico"><Icone nome="sino" tam={22} /></span>
+                    <p>Nenhum aviso ainda. Aqui aparecem tarefas passadas para você, prazos, menções, recados e novidades da esteira.</p>
+                  </div>
+                )}
+                {grupos.map((g) => (
+                  <div key={g.titulo}>
+                    <div className="sino-dia">{g.titulo}</div>
+                    {g.itens.map((n) => (
+                      <button
+                        key={n.id}
+                        className={`sino-item ${n.lida ? '' : 'nova'}`}
+                        onClick={() => {
+                          marcar([n.id]);
+                          if (n.link) {
+                            setAberto(false);
+                            router.push(n.link);
+                          }
+                        }}
+                      >
+                        <span className={`sino-ico t-${n.tipo}`}>
+                          <Icone nome={ICONE_AVISO[n.tipo] ?? 'aviso'} tam={16} />
+                        </span>
+                        <span className="sino-txt">
+                          <span className="sino-tipo">
+                            {NOME_TIPO[n.tipo] ?? 'Aviso'}
+                            {n.de_nome ? <> · {n.de_nome}</> : null}
+                          </span>
+                          <span className="sino-msg">
+                            {n.texto}
+                          </span>
+                          <small>{relativo(n.criado_em)}</small>
+                        </span>
+                        {!n.lida && <span className="sino-ponto" aria-label="Não lido" />}
+                      </button>
+                    ))}
+                  </div>
                 ))}
               </div>
             </>
@@ -162,18 +213,21 @@ function Sino() {
                 }
               }}
             >
-              <label className="campo">
+              <div className="campo">
                 Para
-                <select value={para} onChange={(e) => setPara(e.target.value)} required>
-                  <option value="">Escolha a pessoa</option>
+                <div className="sino-pessoas" role="radiogroup" aria-label="Para quem">
+                  {outros.length === 0 && <span className="mut pequeno">Ninguém mais na equipe ainda.</span>}
                   {outros.map((p) => (
-                    <option key={p.id} value={p.id}>{p.nome}</option>
+                    <button type="button" key={p.id} role="radio" aria-checked={para === p.id} className={`pilula ${para === p.id ? 'on' : ''}`} onClick={() => setPara(p.id)}>
+                      <Avatar nome={p.nome} tam={22} /> {p.nome}
+                    </button>
                   ))}
-                </select>
-              </label>
+                </div>
+              </div>
               <label className="campo">
                 Recado
-                <textarea rows={3} maxLength={500} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Ex.: subi os criativos 190 e 191, pode olhar?" />
+                <textarea rows={4} maxLength={500} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Ex.: subi os criativos 190 e 191, pode olhar?" />
+                <span className="sino-conta">{texto.length}/500</span>
               </label>
               <label className="check">
                 <input type="checkbox" checked={comLink} onChange={(e) => setComLink(e.target.checked)} /> Levar junto a tela em que estou
@@ -187,7 +241,7 @@ function Sino() {
   );
 }
 
-/* ---------- Menu lateral + cabeçalho ---------- */
+/* ---------- Menu lateral (seções) + abas no topo ---------- */
 export function Moldura({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const { nome, salvarNome, sair, session, admin } = useAuth();
@@ -213,29 +267,32 @@ export function Moldura({ children }: { children: React.ReactNode }) {
     (t) => t.status !== 'feito' && (t.responsavel_id === uid || (!t.responsavel_id && t.participantes.includes(uid ?? ''))) && ['atrasada', 'hoje'].includes(situacaoPrazo(t)),
   ).length;
   const velho = ultima ? Date.now() - new Date(ultima).getTime() > 4 * 3600 * 1000 : true;
-  const b = (n: number, cls = '', t?: string) => (n > 0 ? <span className={`badge ${cls}`} title={t}>{n}</span> : null);
+  const bd = (n: number, cls = '', t?: string): Badge => (n > 0 ? { n, cls, t } : null);
 
-  const grupos: Grupo[] = [
+  const secoesTodas: Secao[] = [
     {
       nome: 'Tráfego',
-      itens: [
+      icone: 'trafego',
+      abas: [
         { href: '/', rotulo: 'Visão geral' },
-        { href: '/sinais', rotulo: 'Sinais do dia', badge: b(criticos, 'verm', 'Itens para agir agora') },
+        { href: '/sinais', rotulo: 'Sinais do dia', badge: bd(criticos, 'verm', 'Itens para agir agora') },
         { href: '/campanhas', rotulo: 'Campanhas' },
         { href: '/marcos', rotulo: 'Marcos' },
       ],
     },
     {
       nome: 'Criativo',
-      itens: [
+      icone: 'criativo',
+      abas: [
         { href: '/criativos', rotulo: 'Desempenho', ativoEm: ['/criativo'] },
-        { href: '/esteira', rotulo: 'Esteira', badge: novidades > 0 ? b(novidades, '', 'Novidades desde sua última visita') : admin ? b(aguardando, 'cinza', 'Aguardando teste') : null },
+        { href: '/esteira', rotulo: 'Esteira', badge: novidades > 0 ? bd(novidades, '', 'Novidades desde sua última visita') : admin ? bd(aguardando, 'cinza', 'Aguardando teste') : null },
         { href: '/aprendizados', rotulo: 'Biblioteca de aprendizados' },
       ],
     },
     {
       nome: 'Clientes',
-      itens: [
+      icone: 'clientes',
+      abas: [
         { href: '/ltv', rotulo: 'LTV/CAC' },
         { href: '/clientes', rotulo: 'Segmentos' },
         { href: '/recuperacao', rotulo: 'Recuperação de vendas' },
@@ -243,85 +300,136 @@ export function Moldura({ children }: { children: React.ReactNode }) {
     },
     {
       nome: 'Financeiro',
-      itens: [
+      icone: 'financeiro',
+      abas: [
         { href: '/financeiro', rotulo: 'Resultado do mês' },
         { href: '/financeiro/lancamentos', rotulo: 'Gastos fixos e variáveis' },
       ],
     },
     {
       nome: 'Tarefas',
-      itens: [
+      icone: 'tarefas',
+      abas: [
         { href: '/tarefas', rotulo: 'Quadro' },
-        { href: '/tarefas/minhas', rotulo: 'Minhas tarefas', badge: b(minhasUrgentes, 'verm', 'Vencem hoje ou atrasadas') },
+        { href: '/tarefas/minhas', rotulo: 'Minhas tarefas', badge: bd(minhasUrgentes, 'verm', 'Vencem hoje ou atrasadas') },
         { href: '/tarefas/modelos', rotulo: 'Modelos e rotinas' },
       ],
     },
     {
+      nome: 'Links úteis',
+      icone: 'links',
+      abas: [{ href: '/links', rotulo: 'Links úteis' }],
+    },
+    {
       nome: 'Sistema',
-      itens: [
+      icone: 'sistema',
+      abas: [
         { href: '/metodo', rotulo: 'Método' },
         { href: '/config', rotulo: 'Metas e referência', admin: true },
-        { href: '/acessos', rotulo: 'Acessos', admin: true, badge: b(pendentes.length) },
+        { href: '/acessos', rotulo: 'Acessos', admin: true, badge: bd(pendentes.length) },
       ],
     },
   ];
-  // item ativo = o de caminho mais longo que casa com a página atual
+  const secoes: Secao[] = secoesTodas.map((s) => ({ ...s, abas: s.abas.filter((a) => !a.admin || admin) }));
+
+  // aba ativa = a de caminho mais longo que casa com a página atual
   const casa = (h: string) => (h === '/' ? path === '/' : path === h || path.startsWith(h + '/'));
-  let melhor: { it: Item | null; g: string; n: number } = { it: null, g: '', n: -1 };
-  for (const g of grupos)
-    for (const it of g.itens)
-      for (const h of [it.href, ...(it.ativoEm ?? [])]) if (casa(h) && h.length > melhor.n) melhor = { it, g: g.nome, n: h.length };
-  const eAtivo = (it: Item) => melhor.it === it;
-  const atual = { grupo: melhor.g, rotulo: melhor.it?.rotulo ?? '' };
+  let melhor: { aba: Aba | null; sec: Secao | null; n: number } = { aba: null, sec: null, n: -1 };
+  for (const s of secoes)
+    for (const a of s.abas)
+      for (const h of [a.href, ...(a.ativoEm ?? [])]) if (casa(h) && h.length > melhor.n) melhor = { aba: a, sec: s, n: h.length };
+  const secAtual = melhor.sec;
+  const somaBadge = (s: Secao) => {
+    const bs = s.abas.map((a) => a.badge).filter(Boolean) as { n: number; cls?: string }[];
+    if (!bs.length) return null;
+    const n = bs.reduce((x, b) => x + b.n, 0);
+    const cls = bs.some((b) => b.cls === 'verm') ? 'verm' : bs.every((b) => b.cls === 'cinza') ? 'cinza' : '';
+    return { n, cls };
+  };
+  const Bolinha = ({ b }: { b: Badge | { n: number; cls?: string } | null }) => (b ? <span className={`badge ${b.cls ?? ''}`} title={(b as any).t}>{b.n}</span> : null);
 
   return (
     <div className={`moldura ${menu ? 'menu-aberto' : ''}`}>
       <aside className="lateral" aria-label="Menu">
         <SeletorProjeto />
         <nav className="lat-nav">
-          {grupos.map((g) => (
-            <div key={g.nome} className="lat-grupo">
-              <div className="lat-titulo">{g.nome}</div>
-              {g.itens
-                .filter((it) => !it.admin || admin)
-                .map((it) => (
-                  <Link key={it.href} href={it.href} className={eAtivo(it) ? 'on' : ''}>
-                    <span>{it.rotulo}</span>
-                    {it.badge}
-                  </Link>
-                ))}
-            </div>
-          ))}
+          {secoes.map((s) => {
+            const sb = somaBadge(s);
+            return (
+              <Link key={s.nome} href={s.abas[0].href} className={secAtual === s ? 'on' : ''} aria-current={secAtual === s ? 'page' : undefined}>
+                <Icone nome={s.icone} tam={19} />
+                <span className="lat-rot">{s.nome}</span>
+                <Bolinha b={sb} />
+              </Link>
+            );
+          })}
         </nav>
         <div className="lat-pe">
           <button className="lat-quem" title={`${session?.user?.email ?? ''} · clique para mudar seu nome`} onClick={() => { setNovoNome(nome); setEditNome(true); }}>
-            <Avatar nome={nome} tam={26} />
-            <span>{nome}</span>
+            <Avatar nome={nome} tam={28} />
+            <span>
+              {nome}
+              <small>{admin ? 'Admin' : 'Equipe'} · mudar nome</small>
+            </span>
           </button>
           <div className="lat-botoes">
             <BotaoTema />
-            <button className="sair" onClick={sair}>Sair</button>
+            <button className="sair" onClick={sair}>
+              <Icone nome="sair" tam={15} /> Sair
+            </button>
           </div>
         </div>
       </aside>
       <div className="fundo-menu" onClick={() => setMenu(false)} />
       <div className="principal">
         <header className="cab">
-          <button className="hamburguer" onClick={() => setMenu(true)} aria-label="Abrir menu">☰</button>
-          <div className="cab-onde">
-            <span className="mut">{atual.grupo}</span>
-            {atual.grupo && <span className="mut"> / </span>}
-            <b>{atual.rotulo}</b>
-            <span className={`chip-proj ${base.projeto ? 'on' : ''}`}>{base.projeto ? base.projeto.nome : 'Geral'}</span>
+          <div className="cab-linha">
+            <button className="hamburguer" onClick={() => setMenu(true)} aria-label="Abrir menu">
+              <Icone nome="menu" tam={20} />
+            </button>
+            <div className="cab-onde">
+              {secAtual && (
+                <span className="cab-secao">
+                  <Icone nome={secAtual.icone} tam={18} />
+                  {secAtual.nome}
+                </span>
+              )}
+              <span className={`chip-proj ${base.projeto ? 'on' : ''}`}>{base.projeto ? base.projeto.nome : 'Geral'}</span>
+            </div>
+            <span className={`atualizado ${velho ? 'velho' : ''}`} title="Última atualização vinda da Utmify">
+              <span className="ponto-at" aria-hidden />
+              {ultima ? `Utmify atualizada ${relativo(ultima)}` : 'Aguardando a primeira atualização'}
+            </span>
+            <Sino />
           </div>
-          <span className={`atualizado ${velho ? 'velho' : ''}`} title="Última atualização vinda da Utmify">
-            {ultima ? `Utmify atualizada ${relativo(ultima)}` : 'Aguardando a primeira atualização'}
-          </span>
-          <Sino />
+          {secAtual && secAtual.abas.length > 1 && (
+            <nav className="abas-secao" aria-label={`Páginas de ${secAtual.nome}`}>
+              {secAtual.abas.map((a) => (
+                <Link key={a.href} href={a.href} className={melhor.aba === a ? 'on' : ''} aria-current={melhor.aba === a ? 'page' : undefined}>
+                  {a.rotulo}
+                  <Bolinha b={a.badge ?? null} />
+                </Link>
+              ))}
+            </nav>
+          )}
         </header>
         <main className="conteudo">{children}</main>
-        <footer className="rodape">Central de Operações Millenium · dados de tráfego e vendas da Utmify</footer>
+        <footer className="rodape">Central Millenium · dados de tráfego e vendas da Utmify</footer>
       </div>
+      <nav className="barra-baixo" aria-label="Seções">
+        {secoes.map((s) => {
+          const sb = somaBadge(s);
+          return (
+            <Link key={s.nome} href={s.abas[0].href} className={secAtual === s ? 'on' : ''}>
+              <span className="bb-ico">
+                <Icone nome={s.icone} tam={21} />
+                {sb && <span className={`bb-n ${sb.cls}`}>{sb.n}</span>}
+              </span>
+              <span className="bb-rot">{s.nome === 'Links úteis' ? 'Links' : s.nome}</span>
+            </Link>
+          );
+        })}
+      </nav>
       <Modal aberto={editNome} titulo="Como seu nome aparece" onFechar={() => setEditNome(false)} largura={420}>
         <form
           onSubmit={async (e) => {

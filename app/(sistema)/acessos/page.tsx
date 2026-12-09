@@ -227,7 +227,7 @@ export default function Acessos() {
   };
 
   const textoCredenciais = credenciais
-    ? `Acesso à Central de Operações Millenium\nLink: ${typeof window !== 'undefined' ? window.location.origin : ''}\nE-mail: ${credenciais.email}\nSenha: ${credenciais.senha}`
+    ? `Acesso à Central Millenium\nLink: ${typeof window !== 'undefined' ? window.location.origin : ''}\nE-mail: ${credenciais.email}\nSenha: ${credenciais.senha}`
     : '';
 
   return (

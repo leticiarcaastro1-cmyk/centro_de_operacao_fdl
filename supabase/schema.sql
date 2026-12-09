@@ -556,3 +556,4 @@ alter table public.config add constraint config_ref_modo_check check (ref_modo i
 -- Migrations "seis_melhorias" e "aviso_manha_nomes": esteira.resultado, licoes, metas_mes,
 -- kiwify_eventos / kiwify_pedidos / kiwify_contatos + kiwify_receber (webhook), avisos_diarios + aviso_manha
 -- (resumo da manhã no sino, disparado por gerar_recorrentes).
+-- links_uteis + link_etiquetas: migração links_uteis (Links úteis da equipe, etiquetas livres)
