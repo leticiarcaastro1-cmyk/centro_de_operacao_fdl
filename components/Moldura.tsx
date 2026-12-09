@@ -27,7 +27,7 @@ export function Avatar({ nome, tam = 24, titulo }: { nome: string | null | undef
 }
 
 type Badge = { n: number; cls?: string; t?: string } | null;
-type Aba = { href: string; rotulo: string; ativoEm?: string[]; badge?: Badge; admin?: boolean };
+type Aba = { href: string; rotulo: string; icone?: string; ativoEm?: string[]; badge?: Badge; admin?: boolean };
 type Secao = { nome: string; icone: string; abas: Aba[] };
 
 /* ---------- Seletor de projeto (setinha no nome) ---------- */
@@ -274,45 +274,45 @@ export function Moldura({ children }: { children: React.ReactNode }) {
       nome: 'Tráfego',
       icone: 'trafego',
       abas: [
-        { href: '/', rotulo: 'Visão geral' },
-        { href: '/sinais', rotulo: 'Sinais do dia', badge: bd(criticos, 'verm', 'Itens para agir agora') },
-        { href: '/campanhas', rotulo: 'Campanhas' },
-        { href: '/marcos', rotulo: 'Marcos' },
+        { href: '/', rotulo: 'Visão geral', icone: 'painel' },
+        { href: '/sinais', rotulo: 'Sinais do dia', icone: 'alerta', badge: bd(criticos, 'verm', 'Itens para agir agora') },
+        { href: '/campanhas', rotulo: 'Campanhas', icone: 'megafone' },
+        { href: '/marcos', rotulo: 'Marcos', icone: 'bandeira' },
       ],
     },
     {
       nome: 'Criativo',
       icone: 'criativo',
       abas: [
-        { href: '/criativos', rotulo: 'Desempenho', ativoEm: ['/criativo'] },
-        { href: '/esteira', rotulo: 'Esteira', badge: novidades > 0 ? bd(novidades, '', 'Novidades desde sua última visita') : admin ? bd(aguardando, 'cinza', 'Aguardando teste') : null },
-        { href: '/aprendizados', rotulo: 'Biblioteca de aprendizados' },
+        { href: '/criativos', rotulo: 'Desempenho', icone: 'barras', ativoEm: ['/criativo'] },
+        { href: '/esteira', rotulo: 'Esteira', icone: 'colunas', badge: novidades > 0 ? bd(novidades, '', 'Novidades desde sua última visita') : admin ? bd(aguardando, 'cinza', 'Aguardando teste') : null },
+        { href: '/aprendizados', rotulo: 'Biblioteca de aprendizados', icone: 'livro' },
       ],
     },
     {
       nome: 'Clientes',
       icone: 'clientes',
       abas: [
-        { href: '/ltv', rotulo: 'LTV/CAC' },
-        { href: '/clientes', rotulo: 'Segmentos' },
-        { href: '/recuperacao', rotulo: 'Recuperação de vendas' },
+        { href: '/ltv', rotulo: 'LTV/CAC', icone: 'balanca' },
+        { href: '/clientes', rotulo: 'Segmentos', icone: 'filtro' },
+        { href: '/recuperacao', rotulo: 'Recuperação de vendas', icone: 'carrinho' },
       ],
     },
     {
       nome: 'Financeiro',
       icone: 'financeiro',
       abas: [
-        { href: '/financeiro', rotulo: 'Resultado do mês' },
-        { href: '/financeiro/lancamentos', rotulo: 'Gastos fixos e variáveis' },
+        { href: '/financeiro', rotulo: 'Resultado do mês', icone: 'relatorio' },
+        { href: '/financeiro/lancamentos', rotulo: 'Gastos fixos e variáveis', icone: 'recibo' },
       ],
     },
     {
       nome: 'Tarefas',
       icone: 'tarefas',
       abas: [
-        { href: '/tarefas', rotulo: 'Quadro' },
-        { href: '/tarefas/minhas', rotulo: 'Minhas tarefas', badge: bd(minhasUrgentes, 'verm', 'Vencem hoje ou atrasadas') },
-        { href: '/tarefas/modelos', rotulo: 'Modelos e rotinas' },
+        { href: '/tarefas', rotulo: 'Quadro', icone: 'colunas' },
+        { href: '/tarefas/minhas', rotulo: 'Minhas tarefas', icone: 'tarefa', badge: bd(minhasUrgentes, 'verm', 'Vencem hoje ou atrasadas') },
+        { href: '/tarefas/modelos', rotulo: 'Modelos e rotinas', icone: 'repetir' },
       ],
     },
     {
@@ -324,9 +324,9 @@ export function Moldura({ children }: { children: React.ReactNode }) {
       nome: 'Sistema',
       icone: 'sistema',
       abas: [
-        { href: '/metodo', rotulo: 'Método' },
-        { href: '/config', rotulo: 'Metas e referência', admin: true },
-        { href: '/acessos', rotulo: 'Acessos', admin: true, badge: bd(pendentes.length) },
+        { href: '/metodo', rotulo: 'Método', icone: 'livroAberto' },
+        { href: '/config', rotulo: 'Metas e referência', icone: 'alvo', admin: true },
+        { href: '/acessos', rotulo: 'Acessos', icone: 'cadeado', admin: true, badge: bd(pendentes.length) },
       ],
     },
   ];
@@ -406,6 +406,7 @@ export function Moldura({ children }: { children: React.ReactNode }) {
             <nav className="abas-secao" aria-label={`Páginas de ${secAtual.nome}`}>
               {secAtual.abas.map((a) => (
                 <Link key={a.href} href={a.href} className={melhor.aba === a ? 'on' : ''} aria-current={melhor.aba === a ? 'page' : undefined}>
+                  {a.icone && <Icone nome={a.icone} tam={16} />}
                   {a.rotulo}
                   <Bolinha b={a.badge ?? null} />
                 </Link>

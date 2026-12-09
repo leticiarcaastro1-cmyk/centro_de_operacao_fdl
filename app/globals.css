@@ -656,3 +656,13 @@ input, select, textarea { border-radius: 8px; }
 }
 .kpis { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
 .tabela th { text-transform: none; letter-spacing: 0; font-size: 11.5px; }
+
+/* Abas de pasta com ícones (subseções) */
+.cab { padding-bottom: 0; }
+.abas-secao { gap: 4px; padding-top: 2px; }
+.abas-secao a { padding: 9px 14px; border: 1px solid transparent; border-bottom: 0; border-radius: 9px 9px 0 0; background: var(--sup3); color: var(--cinza); margin-bottom: 0; position: relative; top: 1px; cursor: pointer; }
+.abas-secao a .ico-svg { opacity: 0.8; }
+.abas-secao a:hover { background: var(--trilho); color: var(--ink); }
+.abas-secao a.on { background: var(--bg); border-color: var(--borda); color: var(--ink); }
+.abas-secao a.on .ico-svg { color: var(--azul); opacity: 1; }
+.abas-secao a.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--bg); }
