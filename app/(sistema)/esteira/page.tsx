@@ -15,6 +15,31 @@ import { VEREDITOS, type ItemEsteira, type Veredito } from '@/lib/types';
 const ANGULOS = ['Dor / problema', 'Transformação / resultado', 'Prova / depoimento', 'Curiosidade', 'Autoridade', 'Oferta / preço', 'Comparação', 'Urgência'];
 const FORMATOS = ['UGC', 'Vídeo falado', 'Demonstração do app', 'Antes e depois', 'Carrossel', 'Imagem estática', 'Animação', 'VSL curto'];
 const DIA = 86400000;
+/* Prévia do vídeo: miniatura que o próprio Google Drive gera (o arquivo precisa estar aberto para quem tem o link). */
+function idDrive(link?: string | null) {
+  if (!link) return null;
+  const m = link.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=)([A-Za-z0-9_-]{20,})/) || link.match(/[?&]id=([A-Za-z0-9_-]{20,})/);
+  return m ? m[1] : null;
+}
+const miniDrive = (id: string, larg: number) => `https://drive.google.com/thumbnail?id=${id}&sz=w${larg}`;
+
+function Previa({ link, grande, onAbrir }: { link?: string | null; grande?: boolean; onAbrir?: () => void }) {
+  const id = idDrive(link);
+  const [falhou, setFalhou] = useState(false);
+  useEffect(() => setFalhou(false), [id]);
+  if (!id || falhou)
+    return (
+      <div className={`est-previa vazia ${grande ? 'grande' : ''}`}>
+        <span>{!link ? 'Sem link do vídeo' : !id ? 'Prévia só para links de arquivo do Drive' : 'Sem prévia: o arquivo precisa estar aberto para “qualquer pessoa com o link”'}</span>
+      </div>
+    );
+  return (
+    <div className={`est-previa ${grande ? 'grande' : ''}`} onClick={onAbrir}>
+      <img src={miniDrive(id, grande ? 1600 : 640)} alt="Prévia do vídeo" loading="lazy" referrerPolicy="no-referrer" onError={() => setFalhou(true)} />
+      <span className="est-play" aria-hidden>▶</span>
+    </div>
+  );
+}
 const dias = (de: string, ate?: string | null) => Math.max(0, Math.floor(((ate ? new Date(ate).getTime() : Date.now()) - new Date(de).getTime()) / DIA));
 
 export default function Esteira() {
@@ -80,17 +105,18 @@ export default function Esteira() {
         : `testado em ${e.em_teste_em ? fd(e.em_teste_em) : '—'}${e.concluido_em ? ` · concluído em ${fd(e.concluido_em)}` : ''}`;
     return (
       <article key={e.id} className={`est-card ${parado ? 'atrasado' : ''}`} onClick={() => setAberto(e.id)} tabIndex={0} onKeyDown={(k) => k.key === 'Enter' && setAberto(e.id)}>
-        <div className="est-topo">
+        <div className="est-midia">
+          <Previa link={e.link} />
           <div className="est-num" title={`Criativo ${e.codigo}`}><span>nº</span><b>{num}</b></div>
-          <div className="est-id">
-            <div className="est-tit">{e.titulo || <span className="mut">Sem título</span>}</div>
-            <div className="est-por">por {e.criado_por_nome ?? '—'} · {quando}</div>
-            <div className="est-tags">
-              {e.veredito && <span className={`chip ${VEREDITOS[e.veredito].classe}`}>{VEREDITOS[e.veredito].rotulo}</span>}
-              {sug?.pronto && <span className="chip ok">Pronto para veredito: {VEREDITOS[sug.veredito].rotulo}</span>}
-              {e.etapa === 'em_teste' && !sug?.pronto && <span className="chip">Ainda testando</span>}
-              {parado && <span className="chip atencao">Parado há {dias(e.criado_em)} dias aguardando teste</span>}
-            </div>
+        </div>
+        <div className="est-id">
+          <div className="est-tit">{e.titulo || <span className="mut">Sem título</span>}</div>
+          <div className="est-por">por {e.criado_por_nome ?? '—'} · {quando}</div>
+          <div className="est-tags">
+            {e.veredito && <span className={`chip ${VEREDITOS[e.veredito].classe}`}>{VEREDITOS[e.veredito].rotulo}</span>}
+            {sug?.pronto && <span className="chip ok">Pronto para veredito: {VEREDITOS[sug.veredito].rotulo}</span>}
+            {e.etapa === 'em_teste' && !sug?.pronto && <span className="chip">Ainda testando</span>}
+            {parado && <span className="chip atencao">Parado há {dias(e.criado_em)} dias aguardando teste</span>}
           </div>
         </div>
         {e.etapa !== 'novo' && d && (d.temDado ? (
@@ -349,6 +375,12 @@ function Ficha({ item: e, admin, uid, onFechar }: { item: ItemEsteira; admin: bo
   return (
     <Modal aberto titulo={`Criativo ${e.codigo}${e.titulo ? ' · ' + e.titulo : ''}`} onFechar={onFechar} largura={820}>
       <div className="ficha-est">
+        {e.link && (
+          <div className="est-ficha-previa">
+            <Previa link={e.link} grande onAbrir={() => window.open(e.link!, '_blank', 'noopener')} />
+            <a href={e.link} target="_blank" rel="noopener noreferrer" className="pequeno">Abrir o vídeo no Drive ↗</a>
+          </div>
+        )}
         <p className="mut pequeno" style={{ marginTop: 0 }}>
           Criado por {e.criado_por_nome ?? '—'} em {fdh(e.criado_em)}
           {e.em_teste_em && <> · em teste desde {fdh(e.em_teste_em)} ({e.em_teste_origem === 'auto' ? 'detectado no Meta' : e.em_teste_por_nome}){e.teste_onde && <> em <b>{e.teste_onde}</b></>}</>}
