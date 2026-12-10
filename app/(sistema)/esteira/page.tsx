@@ -62,9 +62,11 @@ export default function Esteira() {
   }, [uid]);
 
   const L = base.esteira;
-  const novos = L.filter((e) => e.etapa === 'novo').sort((a, b) => a.criado_em.localeCompare(b.criado_em));
-  const teste = L.filter((e) => e.etapa === 'em_teste').sort((a, b) => (a.em_teste_em ?? '').localeCompare(b.em_teste_em ?? ''));
-  const concl = L.filter((e) => e.etapa === 'concluido').sort((a, b) => (b.concluido_em ?? '').localeCompare(a.concluido_em ?? ''));
+  // ordem dos cartões: sempre pelo número do criativo, do maior (mais novo) para o menor
+  const porNumero = (a: ItemEsteira, b: ItemEsteira) => (parseInt(b.codigo, 10) || 0) - (parseInt(a.codigo, 10) || 0) || b.codigo.localeCompare(a.codigo, 'pt-BR', { numeric: true });
+  const novos = L.filter((e) => e.etapa === 'novo').sort(porNumero);
+  const teste = L.filter((e) => e.etapa === 'em_teste').sort(porNumero);
+  const concl = L.filter((e) => e.etapa === 'concluido').sort(porNumero);
   const conclVis = verTodos ? concl : concl.filter((e) => dias(e.concluido_em!) <= 30);
 
   // Indicadores da esteira
@@ -76,7 +78,7 @@ export default function Esteira() {
     return {
       lead: lead.length ? lead.reduce((a, b) => a + b, 0) / lead.length : null,
       acerto: concl.length ? acertos / concl.length : null, acertos, concluidos: concl.length,
-      porSemana: ult28 / 4, maisAntigo: novos[0] ? dias(novos[0].criado_em) : null,
+      porSemana: ult28 / 4, maisAntigo: novos.length ? Math.max(...novos.map((e) => dias(e.criado_em))) : null,
     };
   }, [L, concl, novos]);
 
