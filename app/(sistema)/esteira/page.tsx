@@ -56,49 +56,82 @@ export default function Esteira() {
   }, [L, concl, novos]);
 
   const atual = L.find((e) => e.id === aberto) ?? null;
+  const [etapa, setEtapa] = useState<'novo' | 'em_teste' | 'concluido' | null>(null);
+  const [quem, setQuem] = useState<string>('');
+  const [busca, setBusca] = useState('');
+  const etapaAtual = etapa ?? (teste.length ? 'em_teste' : novos.length ? 'novo' : 'concluido');
+  const prontos = teste.filter((e) => sugestaoVeredito(desempenho(e))?.pronto).length;
+  const criadores = [...new Set(L.map((e) => e.criado_por_nome).filter(Boolean) as string[])].sort();
+  const b = busca.trim().toLowerCase();
+  const filtra = (lista: ItemEsteira[]) =>
+    lista.filter((e) => (!quem || e.criado_por_nome === quem) && (!b || `${e.codigo} ${e.titulo ?? ''} ${e.angulo ?? ''} ${e.formato ?? ''}`.toLowerCase().includes(b)));
+  const lista = filtra(etapaAtual === 'novo' ? novos : etapaAtual === 'em_teste' ? teste : conclVis);
+
   const card = (e: ItemEsteira) => {
     const d = desempenho(e);
     const parado = e.etapa === 'novo' && dias(e.criado_em) >= 3;
     const minimo = 2 * (base.ref.eq.cpaEq ?? 25);
+    const sug = e.etapa === 'em_teste' ? sugestaoVeredito(d) : null;
+    const num = codigoCriativo(e.codigo) ?? e.codigo;
+    const quando =
+      e.etapa === 'novo'
+        ? dias(e.criado_em) >= 1 ? `criado em ${fd(e.criado_em)} · há ${dias(e.criado_em)} dia(s)` : `criado ${relativo(e.criado_em)}`
+        : e.etapa === 'em_teste' ? `${dias(e.em_teste_em!)} dia(s) em teste · desde ${fd(e.em_teste_em!)}`
+        : `testado em ${e.em_teste_em ? fd(e.em_teste_em) : '—'}${e.concluido_em ? ` · concluído em ${fd(e.concluido_em)}` : ''}`;
     return (
-      <div key={e.id} className={`card-est ${parado ? 'atrasado' : ''}`} onClick={() => setAberto(e.id)}>
-        <div className="top">
-          <b>{e.codigo}</b>
-          {e.veredito ? <span className={`chip ${VEREDITOS[e.veredito].classe}`}>{VEREDITOS[e.veredito].rotulo}</span>
-            : e.etapa === 'novo' ? <span className="mut">{dias(e.criado_em) >= 1 ? `criado em ${fd(e.criado_em)}` : `criado ${relativo(e.criado_em)}`}</span>
-            : <span className="mut">{dias(e.em_teste_em!)} dia(s) em teste</span>}
+      <article key={e.id} className={`est-card ${parado ? 'atrasado' : ''}`} onClick={() => setAberto(e.id)} tabIndex={0} onKeyDown={(k) => k.key === 'Enter' && setAberto(e.id)}>
+        <div className="est-topo">
+          <div className="est-num" title={`Criativo ${e.codigo}`}><span>nº</span><b>{num}</b></div>
+          <div className="est-id">
+            <div className="est-tit">{e.titulo || <span className="mut">Sem título</span>}</div>
+            <div className="est-por">por {e.criado_por_nome ?? '—'} · {quando}</div>
+            <div className="est-tags">
+              {e.veredito && <span className={`chip ${VEREDITOS[e.veredito].classe}`}>{VEREDITOS[e.veredito].rotulo}</span>}
+              {sug?.pronto && <span className="chip ok">Pronto para veredito: {VEREDITOS[sug.veredito].rotulo}</span>}
+              {e.etapa === 'em_teste' && !sug?.pronto && <span className="chip">Ainda testando</span>}
+              {parado && <span className="chip atencao">Parado há {dias(e.criado_em)} dias aguardando teste</span>}
+            </div>
+          </div>
         </div>
-        {e.titulo && <div>{e.titulo}</div>}
-        <div className="linha">
-          {e.angulo && <span className="chip">{e.angulo}</span>}
-          {e.formato && <span className="chip">{e.formato}</span>}
-        </div>
-        <div className="linha"><span>por {e.criado_por_nome ?? '—'}</span>{e.etapa !== 'novo' && e.em_teste_em && <span>testado em {fd(e.em_teste_em)}</span>}</div>
-        {parado && <div style={{ color: 'var(--ambar)' }}>Parado há {dias(e.criado_em)} dias aguardando teste</div>}
         {e.etapa !== 'novo' && d && (d.temDado ? (
           <>
-            <div className="linha">
-              <span>Invest. <b>{brl0(d.ind.invest)}</b></span>
-              <span>ROI <b>{x2(d.ind.roi)}</b></span>
-              <span>Compr. <b>{int(d.ind.compradores)}</b></span>
-              <span>CPA <b>{brl(d.ind.cpaComprador)}</b></span>
+            <div className="est-nums">
+              <div><b>{brl0(d.ind.invest)}</b><span>investido</span></div>
+              <div><b>{x2(d.ind.roi)}</b><span>ROI</span></div>
+              <div><b>{int(d.ind.compradores)}</b><span>compradores</span></div>
+              <div><b>{brl(d.ind.cpaComprador)}</b><span>CPA</span></div>
             </div>
             {e.etapa === 'em_teste' && (
-              <>
+              <div>
                 <div className="barra-prog" title={`Gasto mínimo para julgar: ${brl(minimo)} (2× o CPA de empate)`}>
                   <div style={{ width: `${Math.min(100, (d.ind.invest / minimo) * 100)}%` }} />
                 </div>
-                <div className="linha"><SeloChip selo={d.sl.selo} motivo={d.sl.motivo} />{d.gar && <span>perde em: {d.gar.rotulo.split(' (')[0]}</span>}</div>
-                {sugestaoVeredito(d)?.pronto && (
-                  <div className="pronto-veredito">✔ Pronto para veredito: sugestão <b>{VEREDITOS[sugestaoVeredito(d)!.veredito].rotulo}</b></div>
-                )}
-              </>
+                <div className="est-linha">
+                  <span>{d.ind.invest >= minimo ? `Gasto mínimo para julgar atingido (${brl0(minimo)})` : `Faltam ${brl0(minimo - d.ind.invest)} para o gasto mínimo de ${brl0(minimo)}`}</span>
+                </div>
+                <div className="est-linha"><SeloChip selo={d.sl.selo} motivo={d.sl.motivo} />{d.gar && <span>perde em: {d.gar.rotulo.split(' (')[0]}</span>}</div>
+              </div>
             )}
           </>
-        ) : <div className="mut">Ainda sem gasto registrado pela Utmify.</div>)}
-      </div>
+        ) : <div className="mut pequeno">Ainda sem gasto registrado pela Utmify.</div>)}
+        <div className="est-pe">
+          <span className="est-tags">
+            {e.angulo && <span className="chip">{e.angulo}</span>}
+            {e.formato && <span className="chip">{e.formato}</span>}
+            {!e.angulo && !e.formato && <span className="mut">sem ângulo e formato</span>}
+          </span>
+          <span className="est-acao">{admin && sug?.pronto ? 'Dar veredito ›' : 'Abrir ›'}</span>
+        </div>
+      </article>
     );
   };
+
+  const ETAPAS = [
+    { id: 'novo' as const, rot: '1 · Aguardando teste', n: novos.length, sub: ind.maisAntigo != null ? `mais antigo há ${ind.maisAntigo} dia(s)` : 'nenhum parado', alerta: ind.maisAntigo != null && ind.maisAntigo >= 3, dica: 'Criado e pronto para subir.' },
+    { id: 'em_teste' as const, rot: '2 · Em teste', n: teste.length, sub: prontos ? `${prontos} pronto(s) para veredito` : 'nenhum pronto para veredito', alerta: false, dica: 'A barra mostra o gasto até o mínimo para julgar (2× o CPA de empate).' },
+    { id: 'concluido' as const, rot: '3 · Concluídos', n: concl.length, sub: `acerto ${pct(ind.acerto, 0)} · ${ind.acertos} de ${ind.concluidos} · mercado 5–15%`, alerta: false, dica: verTodos ? 'Todos os concluídos.' : 'Concluídos nos últimos 30 dias.' },
+  ];
+  const et = ETAPAS.find((x) => x.id === etapaAtual)!;
 
   return (
     <div>
@@ -113,31 +146,39 @@ export default function Esteira() {
         <button className="b-azul" onClick={() => setNovo(true)}>+ Novo criativo</button>
       </div>
 
-      <div className="kpis">
-        <Kpi rotulo="Aguardando teste" valor={int(novos.length)} detalhe={ind.maisAntigo != null ? `mais antigo há ${ind.maisAntigo} dia(s)` : 'nenhum parado'} classe={ind.maisAntigo != null && ind.maisAntigo >= 3 ? 'destaque' : ''} />
-        <Kpi rotulo="Da criação ao teste" valor={ind.lead != null ? `${x2(ind.lead)} dias` : '—'} detalhe="média dos últimos 60 dias" titulo="Tempo entre registrar o criativo e ele entrar em teste" />
-        <Kpi rotulo="Em teste agora" valor={int(teste.length)} detalhe={(() => { const n = teste.filter((e) => sugestaoVeredito(desempenho(e))?.pronto).length; return n ? `${n} pronto(s) para veredito` : 'nenhum pronto para veredito'; })()} />
-        <Kpi rotulo="Taxa de acerto" valor={pct(ind.acerto, 0)} detalhe={`${ind.acertos} de ${ind.concluidos} concluídos · mercado: 5–15%`} titulo="Vencedores + na meta ÷ testes concluídos" />
-        <Kpi rotulo="Criativos novos por semana" valor={ind.porSemana.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} detalhe="últimas 4 semanas · referência: renovar a cada 7–14 dias" />
+      <div className="est-etapas" role="tablist">
+        {ETAPAS.map((x) => (
+          <button key={x.id} role="tab" aria-selected={etapaAtual === x.id} className={`est-etapa ${etapaAtual === x.id ? 'on' : ''}`} onClick={() => setEtapa(x.id)}>
+            <span className="r">{x.rot}</span>
+            <b>{int(x.n)}</b>
+            <span className={`s ${x.alerta ? 'alerta' : ''}`}>{x.sub}</span>
+          </button>
+        ))}
+      </div>
+      <div className="est-ritmo mut pequeno">
+        <span title="Tempo entre registrar o criativo e ele entrar em teste">Da criação ao teste: <b>{ind.lead != null ? `${x2(ind.lead)} dias` : '—'}</b> (média dos últimos 60 dias)</span>
+        <span>Criativos novos por semana: <b>{ind.porSemana.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}</b> (últimas 4 semanas · referência: renovar a cada 7–14 dias)</span>
       </div>
 
-      <div className="esteira-cols">
-        <section className="col-est">
-          <header><h2>Aguardando teste</h2><span className="mut pequeno">{novos.length}</span></header>
-          <p className="dica">Criado e pronto para subir.</p>
-          {novos.length ? novos.map(card) : <p className="vazio">Nada aguardando.</p>}
-        </section>
-        <section className="col-est">
-          <header><h2>Em teste</h2><span className="mut pequeno">{teste.length}</span></header>
-          <p className="dica">A barra mostra o gasto até o mínimo para julgar (2× o CPA de empate).</p>
-          {teste.length ? teste.map(card) : <p className="vazio">Nenhum em teste.</p>}
-        </section>
-        <section className="col-est">
-          <header><h2>Concluídos</h2><span className="mut pequeno">{concl.length}</span></header>
-          <p className="dica">{verTodos ? 'Todos.' : 'Últimos 30 dias.'} <button className="b-lin mini" onClick={() => setVerTodos((v) => !v)}>{verTodos ? 'só 30 dias' : 'ver todos'}</button></p>
-          {conclVis.length ? conclVis.map(card) : <p className="vazio">Nenhum concluído.</p>}
-        </section>
+      <div className="est-filtros">
+        <div className="lu-abas">
+          <button className={!quem ? 'on' : ''} onClick={() => setQuem('')}>Todos</button>
+          {criadores.map((c) => (
+            <button key={c} className={quem === c ? 'on' : ''} onClick={() => setQuem(c)}>{c}</button>
+          ))}
+        </div>
+        <div className="est-filtros-dir">
+          {etapaAtual === 'concluido' && <button className="b-lin mini" onClick={() => setVerTodos((v) => !v)}>{verTodos ? 'só últimos 30 dias' : 'ver todos os concluídos'}</button>}
+          <input className="est-busca" placeholder="Buscar código, título, ângulo…" value={busca} onChange={(ev) => setBusca(ev.target.value)} />
+        </div>
       </div>
+      <p className="dica est-dica">{et.dica}</p>
+
+      {lista.length ? (
+        <div className="est-grade">{lista.map(card)}</div>
+      ) : (
+        <p className="vazio">{b || quem ? 'Nenhum criativo com esse filtro nesta etapa.' : etapaAtual === 'novo' ? 'Nada aguardando.' : etapaAtual === 'em_teste' ? 'Nenhum em teste.' : 'Nenhum concluído.'}</p>
+      )}
 
       <Aprendizados />
 
@@ -161,6 +202,16 @@ function Aprendizados() {
     }
     return [...m.entries()].sort((a, b) => b[1].criados - a[1].criados);
   };
+  const [aberto, setAberto] = useState(false);
+  useEffect(() => {
+    try { setAberto(localStorage.getItem('esteira_aprendizados') === '1'); } catch {}
+  }, []);
+  const alternar = () => {
+    setAberto((v) => {
+      try { localStorage.setItem('esteira_aprendizados', v ? '0' : '1'); } catch {}
+      return !v;
+    });
+  };
   if (!esteira.length) return null;
   const tabela = (titulo: string, campo: 'angulo' | 'formato' | 'criado_por_nome') => (
     <div>
@@ -174,9 +225,12 @@ function Aprendizados() {
     </div>
   );
   return (
-    <div className="card">
-      <div className="card-cab"><h2>Aprendizados</h2><span className="mut pequeno">acerto = vencedor ou na meta, entre os testes concluídos</span></div>
-      <div className="grade g3">{tabela('Por ângulo', 'angulo')}{tabela('Por formato', 'formato')}{tabela('Por criador', 'criado_por_nome')}</div>
+    <div className="card est-aprend">
+      <button type="button" className="est-aprend-cab" onClick={alternar} aria-expanded={aberto}>
+        <span><b>Aprendizados</b> <span className="mut pequeno">por ângulo, formato e criador · acerto = vencedor ou na meta, entre os testes concluídos</span></span>
+        <span className="est-aprend-bt">{aberto ? 'fechar ▴' : 'abrir ▾'}</span>
+      </button>
+      {aberto && <div className="grade g3" style={{ marginTop: 14 }}>{tabela('Por ângulo', 'angulo')}{tabela('Por formato', 'formato')}{tabela('Por criador', 'criado_por_nome')}</div>}
     </div>
   );
 }

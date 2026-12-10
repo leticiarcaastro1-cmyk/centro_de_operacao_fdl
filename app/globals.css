@@ -666,3 +666,56 @@ input, select, textarea { border-radius: 8px; }
 .abas-secao a.on { background: var(--bg); border-color: var(--borda); color: var(--ink); }
 .abas-secao a.on .ico-svg { color: var(--azul); opacity: 1; }
 .abas-secao a.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--bg); }
+
+/* ---------- Esteira de criativos (etapas + cartões de 2 em 2) ---------- */
+.est-etapas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--sup); border: 1px solid var(--borda); border-radius: 12px; overflow: hidden; margin-bottom: 8px; box-shadow: var(--sombra); }
+.est-etapa { background: transparent; color: var(--tinta); border-radius: 0; border-right: 1px solid var(--borda); padding: 14px 18px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; position: relative; font-weight: 500; white-space: normal; }
+.est-etapa:last-child { border-right: 0; }
+.est-etapa:hover { background: var(--sup3); }
+.est-etapa .r { font-size: 12.5px; color: var(--cinza); font-weight: 600; }
+.est-etapa b { font-size: 26px; font-weight: 700; color: var(--ink); line-height: 1.15; }
+.est-etapa .s { font-size: 12px; color: var(--cinza); }
+.est-etapa .s.alerta { color: var(--ambar); }
+.est-etapa.on { background: var(--sup3); }
+.est-etapa.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--azul); }
+.est-ritmo { display: flex; gap: 22px; flex-wrap: wrap; margin: 0 2px 16px; }
+.est-ritmo b { color: var(--ink); }
+.est-filtros { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.est-filtros-dir { display: flex; gap: 8px; align-items: center; }
+.est-busca { width: 240px; }
+.est-dica { margin: 4px 2px 12px; }
+.est-grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 18px; }
+.est-card { background: var(--sup); border: 1px solid var(--borda); border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; cursor: pointer; box-shadow: var(--sombra); transition: border-color 0.12s, box-shadow 0.12s; }
+.est-card:hover { border-color: var(--borda2); box-shadow: 0 4px 14px rgba(20, 27, 38, 0.08); }
+.est-card.atrasado { border-color: var(--ambar); }
+.est-topo { display: flex; gap: 16px; align-items: flex-start; }
+.est-num { min-width: 72px; height: 72px; padding: 0 8px; border-radius: 14px; background: var(--azulcl); color: var(--azul2); display: flex; flex-direction: column; align-items: center; justify-content: center; flex: none; }
+.est-num span { font-size: 11px; font-weight: 600; opacity: 0.8; line-height: 1; }
+.est-num b { font-size: 28px; font-weight: 800; line-height: 1.1; letter-spacing: -0.5px; }
+.est-id { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.est-tit { font-size: 15.5px; font-weight: 700; color: var(--ink); line-height: 1.3; }
+.est-por { font-size: 12.5px; color: var(--cinza); }
+.est-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.est-nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.est-nums div { background: var(--sup3); border-radius: 10px; padding: 9px 11px; display: flex; flex-direction: column; }
+.est-nums b { font-size: 16px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.est-nums span { font-size: 11.5px; color: var(--cinza); }
+.est-linha { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--cinza); margin-top: 6px; }
+.est-card .barra-prog { height: 7px; border-radius: 4px; }
+.est-pe { display: flex; justify-content: space-between; align-items: center; gap: 10px; border-top: 1px solid var(--borda); padding-top: 12px; }
+.est-pe .est-tags { margin-top: 0; }
+.est-acao { font-size: 12.5px; font-weight: 700; color: var(--azul2); white-space: nowrap; }
+.est-aprend { padding: 0; }
+.est-aprend-cab { width: 100%; background: transparent; color: var(--tinta); display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 20px; text-align: left; white-space: normal; border-radius: 12px; font-weight: 500; }
+.est-aprend-cab b { font-size: 15px; color: var(--ink); }
+.est-aprend-cab:hover { background: var(--sup3); }
+.est-aprend-bt { color: var(--azul2); font-weight: 700; font-size: 12.5px; white-space: nowrap; }
+.est-aprend > .grade { padding: 0 20px 18px; }
+@media (max-width: 900px) {
+  .est-grade { grid-template-columns: minmax(0, 1fr); }
+  .est-nums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .est-etapa { padding: 10px 12px; }
+  .est-etapa b { font-size: 21px; }
+  .est-busca { width: 100%; }
+  .est-filtros-dir { width: 100%; }
+}
